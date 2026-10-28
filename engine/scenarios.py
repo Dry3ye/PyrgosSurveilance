@@ -84,12 +84,30 @@ def person(
     )
 
 
+# Calibration per camera, mirroring config/site/example-site.yaml. The synthetic site should agree
+# with the shipped site file, or the fixture teaches integrators the wrong numbers.
+SITE_SIGMA_M: dict[str, float | None] = {
+    "cam-01": 0.21,   # 8-point survey, held-out error
+    "cam-02": 0.60,   # too coarse for the 1.5 m edge rule
+    "cam-03": None,   # no homography at all
+}
+
+
 def _frames(camera_id: str, t0: float, t1: float, builder, scene_ok: bool = True):
     out: list[Frame] = []
     t = t0
+    sigma = SITE_SIGMA_M.get(camera_id, 0.25)
     while t < t1:
         tracks = builder(t)
-        out.append(Frame(camera_id=camera_id, ts=t, tracks=tracks, scene_ok=scene_ok))
+        out.append(
+            Frame(
+                camera_id=camera_id,
+                ts=t,
+                tracks=tracks,
+                scene_ok=scene_ok,
+                calibration_sigma_m=sigma,
+            )
+        )
         t += 1.0 / FPS
     return out
 
@@ -135,15 +153,18 @@ def riverside_morning() -> Scenario:
             )
 
         # W2: no helmet in a head-protection zone, then walks into the crane swing radius.
+        #
+        # One track, whose zone membership changes -- not a second track with the same id. The
+        # earlier version appended w2 twice for 340-420 s, which the engine tolerated because its
+        # dedupe key is (rule, track, zone) and the two copies agreed; but it double-counted every
+        # assessment and violated the one-track-per-person invariant. The observation-stream
+        # validator caught it (`tools/ingest.py validate`: "duplicate track id 'w2' in one frame").
         if 200 <= local < 420:
+            in_swing = 340 <= local < 420
+            zones = ("z-l3-north-edge", "z-crane-swing") if in_swing else ("z-l3-north-edge",)
             tracks.append(
                 person("w2", "cam-01", 150, helmet=(Compliance.NON_COMPLIANT, 0.91),
-                       zones=("z-l3-north-edge",), edge_distance_m=3.0, x=700)
-            )
-        if 340 <= local < 420:
-            tracks.append(
-                person("w2", "cam-01", 150, helmet=(Compliance.NON_COMPLIANT, 0.91),
-                       zones=("z-l3-north-edge", "z-crane-swing"), edge_distance_m=3.0, x=760)
+                       zones=zones, edge_distance_m=3.0, x=760 if in_swing else 700)
             )
 
         # W3: partially occluded by a rebar bundle -- helmet claim is not assertable.
@@ -170,6 +191,7 @@ def riverside_morning() -> Scenario:
     # Camera knocked / feed lost at 620 s: no frames at all, then a frozen scene flag.
     frames.append(
         Frame(camera_id="cam-01", ts=t0 + 700, tracks=[], scene_ok=False,
+              calibration_sigma_m=SITE_SIGMA_M["cam-01"],
               scene_notes=("no_frames_for_78s",))
     )
 

@@ -11,7 +11,7 @@ Python, standard library only, no models, no footage, no network: reasoning, cal
 a durable, tamper-evident event store.
 
 ```bash
-make test        # 224 behavioural tests
+make test        # 260 behavioural tests
 make validate    # check rules + site configuration
 make replay      # run the scenario, print events and declines
 make calibrate   # solve the example camera calibration
@@ -19,6 +19,8 @@ make store       # replay into SQLite, then verify the audit chain
 make seed-demo   # seed a SYNTHETIC pilot week (for the report format only)
 make report      # write out/report.md from the pilot store
 make triage      # export dismissals to out/triage/ as a routed annotation queue
+make ingest      # validate the shipped observation-stream sample
+make ingest-demo # generate a full stream and run it through the engine
 make demo        # regenerate demo/index.html
 ```
 
@@ -41,6 +43,7 @@ make demo        # regenerate demo/index.html
 | Precision proxy with Wilson intervals, response stats | **Implemented** | `engine/metrics.py` |
 | Weekly operating report with an action list | **Implemented** | `tools/report.py`, `docs/10` |
 | Triage export with reason-code validation | **Implemented** | `engine/triage.py`, `tools/triage.py` |
+| Perception contract: versioned stream, unit guards | **Implemented** | `engine/observations.py`, `tools/ingest.py`, `docs/11` |
 | Synthetic scenario harness + operator board | **Implemented** | `engine/scenarios.py`, `tools/build_demo.py` |
 | Video ingest, decode, RTSP/WebRTC | Not implemented | see `docs/01` §4 |
 | Any neural network (detector, pose, PPE classifier) | Not implemented | see `docs/03` §1 |
@@ -62,6 +65,7 @@ engine/
   store.py        SQLite event store, hash-chained audit trail, retention
   metrics.py      precision proxy, Wilson intervals, response times, alert load
   triage.py       dismissal routing, reason-code conflict detection, deterministic sampling
+  observations.py the perception->reasoning wire contract and its validators
   rules.py        typed rule schema + strict validation
   site.py         cameras, calibration, zones, configuration audit
   engine.py       the state machine: evaluate -> persist -> confirm -> dedupe
@@ -79,6 +83,7 @@ tools/
   camera_audit.py decide what each existing camera can be used for
   report.py       weekly operating report from the store
   triage.py       export the annotation queue
+  ingest.py       validate / run an observation stream from any detector
   seed_pilot.py   SYNTHETIC pilot week, for the report format only
 tests/
   test_engine.py         reasoning layer behaviour
@@ -88,6 +93,7 @@ tests/
   test_metrics.py        precision classification, intervals, response, coverage
   test_report.py         report honesty: denominators, intervals, decision rules
   test_triage.py         routing, contradicted labels, deterministic selection
+  test_observations.py   unit guards, zone validation, round-trip fidelity
 ```
 
 ---
@@ -277,6 +283,33 @@ Two properties make the export trustworthy as a record:
   them) but counted separately in the manifest, so "how much of this dataset is unresolved" has an
   answer.
 
+## 3e. The perception contract: `engine/observations.py`
+
+The boundary between "a model thinks" and "the system asserts" is a versioned JSONL stream
+(`docs/11`). It exists so the reasoning layer could be built before any model did, and so a detector
+can be swapped without touching policy.
+
+Validation is the point, not the format. Seven checks reject the mistakes that real integrations
+actually make — normalised boxes, percentage confidences, millimetre distances, backwards timestamps,
+unknown zone ids, unknown attributes, duplicate track ids. Each one is a silent failure mode if it
+gets through: an unmatched zone id means the rule evaluates *in zone* as false for ever, so the site
+looks covered and nothing fires.
+
+Building it caught two defects in **my own** fixtures, which is the argument for the checks:
+
+- **A duplicate track id in the scenario.** A worker's zone membership was modelled by appending the
+  same person twice for a 80-second window. The engine tolerated it — dedupe keys on
+  `(rule, track, zone)` and the two copies agreed — but every assessment was counted twice, which
+  inflated the abstention totals the coverage report is built from.
+- **A distance that lost its error bar in transit.** The serialiser emitted `edge_distance_m` but not
+  `world_sigma_m`, so a re-ingested stream fell back to the camera-level sigma. That changed which
+  edge observations the rule could assert on, and the round-trip test is what caught it. A distance
+  without its uncertainty is a different number.
+
+The round-trip test is the one that matters: run a scenario, serialise it, decode it, run it again,
+and require **identical events and identical abstention counts**. If the wire format loses anything,
+that test says so.
+
 ## 4. How to read the code against the design
 
 | Design claim | Enforced by |
@@ -301,6 +334,8 @@ Two properties make the export trustworthy as a record:
 | `docs/09` §8 — a failing camera is a finding, not an average | `report` §4, per-camera gate |
 | `docs/08` §8 — a contradicted label is worse than none | `triage._conflicts`, `TestConflicts` |
 | `docs/03` §7 — datasets are versioned and reproducible | `TriageQueue.dataset_hash` |
+| `docs/03` §1 — the model never decides compliance | contract rejects a compliance verdict field; state+confidence only |
+| `docs/11` — units, provenance and clock discipline are enforced | `observations.validate_record`, `StreamReader.read` |
 
 ---
 
@@ -370,9 +405,10 @@ and should go through the design docs.
 
 ## 8. What to build next, in order
 
-1. **A real detector behind `Track`.** Start with the gate detector and a person-crop PPE classifier
-   (`docs/03` §1), evaluated with the stratified protocol in `docs/03` §5. Nothing else matters until
-   this produces honest per-camera numbers.
+1. **A real detector behind the contract.** The wire format is defined and validated (`docs/11`), so
+   a gate detector plus a person-crop PPE classifier (`docs/03` §1) only has to emit JSONL. Evaluate
+   with the stratified protocol in `docs/03` §5. Nothing else matters until this produces honest
+   per-camera numbers.
 2. **Calibration at the edge** — the maths is here, but an installer needs it on a phone: tap four
    ground marks on a live frame, get the error, done. The current CLI is a desk tool.
 3. **Head-hash externalisation** — the chain is only tamper-evident against someone who does not have

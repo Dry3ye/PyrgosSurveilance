@@ -3,7 +3,7 @@
 
 PY ?= python3
 
-.PHONY: help test validate rules replay demo calibrate store seed-demo report triage serve clean
+.PHONY: help test validate rules replay demo calibrate store seed-demo report triage ingest ingest-demo serve clean
 
 help:
 	@echo "make test      run the behavioural test suite"
@@ -15,6 +15,8 @@ help:
 	@echo "make seed-demo seed a SYNTHETIC pilot week into out/pilot.db"
 	@echo "make report    write out/report.md from the pilot store"
 	@echo "make triage    export dismissals to out/triage/ (routed annotation queue)"
+	@echo "make ingest    validate the shipped observation-stream sample"
+	@echo "make ingest-demo  generate a full stream and run it through the engine"
 	@echo "make demo      regenerate demo/index.html"
 	@echo "make serve     serve demo/ at http://0.0.0.0:8000"
 
@@ -47,6 +49,13 @@ seed-demo:
 
 report: $(STORE)
 	$(PY) tools/report.py $(STORE) --out out/report.md
+
+ingest:
+	$(PY) tools/ingest.py validate examples/observations-sample.jsonl
+
+ingest-demo:
+	$(PY) tools/ingest.py sample --frames 0 --out out/observations.jsonl
+	$(PY) tools/ingest.py run out/observations.jsonl --store out/ingest.db
 
 triage: $(STORE)
 	$(PY) tools/triage.py $(STORE) export --out out/triage
