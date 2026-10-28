@@ -1,0 +1,114 @@
+# MVP rule set -- Phase 1 (see docs/02-detection-catalogue.md)
+#
+# Rules are data, not code. Each rule is a typed predicate set so that it can be reviewed by a
+# safety manager, diffed in version control, and validated at load time.
+#
+# Every rule is scoped to a zone class on purpose: a site-wide PPE rule generates complaints
+# and gets switched off within a fortnight.
+#
+# Severity, persistence and evidence windows are product decisions, not tuning knobs:
+#   - P1 must confirm in <= 2 s, except person-down, which is inherently a slow signal
+#   - more persistence means fewer false alarms and a slower alert; choose deliberately
+#
+# Note: `notes` is a single-line field in this file because the reference loader implements a
+# deliberately small YAML subset (engine/miniyaml.py). Long prose belongs in the docs.
+
+rules:
+  # --- PPE in mandatory zones -----------------------------------------------------------
+  - id: ppe.helmet.absent_in_zone
+    version: 1
+    kind: ppe_absent
+    severity: P2
+    basis: standard
+    zone_class: head_protection_required
+    attribute: helmet
+    require_upright: true
+    persistence_s: 4.0
+    min_frames: 8
+    max_gap_s: 0.6
+    cooldown_s: 600
+    escalate_after_s: 300
+    description: Head protection not observed in a zone that requires it
+    notes: "1926.100(a) requires head protection where head injury from falling objects is possible; zone-scoped because the requirement is hazard-dependent."
+
+  - id: ppe.vest.absent_in_zone
+    version: 1
+    kind: ppe_absent
+    severity: P2
+    basis: site_policy
+    zone_class: high_vis_required
+    attribute: vest
+    require_upright: true
+    persistence_s: 6.0
+    min_frames: 10
+    max_gap_s: 0.8
+    cooldown_s: 900
+    escalate_after_s: 300
+    description: High-visibility garment not observed in a zone where site policy requires it
+    notes: "No general federal high-vis requirement exists; 1926.98 is reserved. The alert must cite site policy, never an OSHA violation."
+
+  # --- Exclusion zones ------------------------------------------------------------------
+  - id: zone.exclusion.intrusion
+    version: 1
+    kind: zone_intrusion
+    severity: P1
+    basis: site_policy
+    zone_class: exclusion
+    persistence_s: 1.0
+    min_frames: 3
+    max_gap_s: 0.5
+    cooldown_s: 120
+    escalate_after_s: 60
+    description: Person inside an active exclusion zone
+    notes: "For crane swing radius the underlying requirement is 1926.1424; 1926.1425(b) permits hooking/unhooking inside the fall zone, so model permitted-task exceptions rather than accept the noise."
+
+  # --- Fall hazards ---------------------------------------------------------------------
+  # One rule per condition. An earlier draft had a second, tighter P1 rule at 0.6 m; it was
+  # removed because (a) at a realistic calibration error of +-0.35 m a 0.6 m threshold is
+  # unassertable, and (b) two rules over the same predicate produce duplicate alerts for one
+  # situation. Urgency escalates over time via the acknowledge SLA, not by adding rules.
+  - id: fall.edge.proximity
+    version: 1
+    kind: edge_proximity
+    severity: P2
+    basis: standard
+    zone_class: leading_edge
+    max_distance_m: 1.5
+    max_sigma_m: 0.5
+    persistence_s: 3.0
+    min_frames: 6
+    max_gap_s: 0.8
+    cooldown_s: 600
+    escalate_after_s: 300
+    description: Person working within 1.5 m of an unprotected edge
+    notes: "1926.501(b)(1) requires protection at 6 ft or more above a lower level. Asserts only when the near bound of the error interval is inside the threshold; refuses to assert at all if the camera's calibration error exceeds max_sigma_m."
+
+  # --- Person down ----------------------------------------------------------------------
+  - id: person.down.no_motion
+    version: 1
+    kind: person_down
+    severity: P1
+    basis: system
+    zone_class: work_at_height
+    persistence_s: 30.0
+    min_frames: 15
+    max_gap_s: 1.5
+    cooldown_s: 900
+    escalate_after_s: 120
+    description: Person not upright and not moving inside a work-at-height zone
+    notes: "Emergency-response trigger, not a standard. 30 s of immobility is required because kneeling to tie rebar is the dominant false positive."
+
+  # --- Deliberately disabled ------------------------------------------------------------
+  - id: fall.harness.not_worn
+    version: 1
+    kind: ppe_absent
+    severity: P2
+    basis: standard
+    zone_class: work_at_height
+    attribute: harness
+    enabled: false
+    persistence_s: 6.0
+    min_frames: 10
+    max_gap_s: 1.0
+    description: Fall-arrest harness not observed
+    notes: "Phase 2, feasibility grade C: often worn under a jacket, thin dark webbing at distance, and the condition that matters is attached-to-anchor. Must not be promised before measuring on the customer's own footage."
