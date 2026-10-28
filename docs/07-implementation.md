@@ -11,11 +11,13 @@ Python, standard library only, no models, no footage, no network: reasoning, cal
 a durable, tamper-evident event store.
 
 ```bash
-make test        # 147 behavioural tests
+make test        # 197 behavioural tests
 make validate    # check rules + site configuration
 make replay      # run the scenario, print events and declines
 make calibrate   # solve the example camera calibration
 make store       # replay into SQLite, then verify the audit chain
+make seed-demo   # seed a SYNTHETIC pilot week (for the report format only)
+make report      # write out/report.md from the pilot store
 make demo        # regenerate demo/index.html
 ```
 
@@ -35,6 +37,8 @@ make demo        # regenerate demo/index.html
 | Ground-plane calibration (DLT, held-out error) | **Implemented** | `engine/geometry.py`, `tools/calibrate.py` |
 | Metric distances: point-to-edge, zone polygons | **Implemented** | `engine/geometry.py` |
 | Durable event store, audit chain, retention | **Implemented** | `engine/store.py` |
+| Precision proxy with Wilson intervals, response stats | **Implemented** | `engine/metrics.py` |
+| Weekly operating report with an action list | **Implemented** | `tools/report.py`, `docs/10` |
 | Synthetic scenario harness + operator board | **Implemented** | `engine/scenarios.py`, `tools/build_demo.py` |
 | Video ingest, decode, RTSP/WebRTC | Not implemented | see `docs/01` §4 |
 | Any neural network (detector, pose, PPE classifier) | Not implemented | see `docs/03` §1 |
@@ -54,6 +58,7 @@ engine/
   compliance.py   observability envelopes, three-valued assessment, coverage
   geometry.py     homography solve, held-out error, ground-plane distances
   store.py        SQLite event store, hash-chained audit trail, retention
+  metrics.py      precision proxy, Wilson intervals, response times, alert load
   rules.py        typed rule schema + strict validation
   site.py         cameras, calibration, zones, configuration audit
   engine.py       the state machine: evaluate -> persist -> confirm -> dedupe
@@ -69,11 +74,15 @@ tools/
   build_demo.py   generates demo/index.html
   calibrate.py    solve a camera's calibration, report its error, emit site config
   camera_audit.py decide what each existing camera can be used for
+  report.py       weekly operating report from the store
+  seed_pilot.py   SYNTHETIC pilot week, for the report format only
 tests/
   test_engine.py         reasoning layer behaviour
   test_geometry.py       calibration maths, honest error reporting
   test_camera_audit.py   capability grades and standoff arithmetic
   test_store.py          persistence, audit chain, tampering, retention
+  test_metrics.py        precision classification, intervals, response, coverage
+  test_report.py         report honesty: denominators, intervals, decision rules
 ```
 
 ---
@@ -195,6 +204,37 @@ should be copied to a second system on a schedule (a customer receipt log, a not
 Say this to a customer plainly. A vendor who implies "immutable" and is asked how by a competent
 auditor loses the room.
 
+## 3c. Measurement: `engine/metrics.py` and `tools/report.py`
+
+The reporting layer exists to stop the project quoting a number it cannot defend. Three decisions
+carry most of that weight.
+
+**Precision is a proxy, and the code says so in the artefact, not in a footnote.** It is computed
+from operator dispositions: actioned or closed counts as correct, a dismissal with a
+`false_positive_*` code counts as wrong, `legitimate_exception` and `already_corrected` count as
+correct-but-not-actionable, and duplicates are excluded. Everything still open is *unresolved* and
+never enters the denominator. The report prints the caveat above the numbers and states that recall
+cannot be estimated from this data at all.
+
+**Intervals, not point estimates, drive the decisions.** The report's action list is generated from
+the Wilson interval: only when the upper bound falls below the 85% floor is a rule called a
+demonstrated failure. A rule at 100% precision over five alerts gets "do not quote a figure yet",
+because with five alerts the interval runs from 57% to 100%. This replaced an arbitrary
+"fewer than five judgements, say nothing" rule, which hid a rule that was 0 for 2 — statistically
+already below the floor.
+
+**Coverage is never averaged.** Per camera, with the gate applied per camera. An estate average of
+31% would have reported the failing camera as "acceptable on average", which is precisely the failure
+mode `docs/09` exists to prevent.
+
+Two smaller findings:
+
+- **"Acknowledged" is the wrong definition of response.** The first version counted only
+  `acknowledged` dispositions and reported 21 of 22 alerts as ignored — because supervisors acted on
+  them directly and never pressed acknowledge. Response now counts any human action.
+- **A run starting at `t=0` contributed zero hours.** `if run["started_ts"]` silently halved the
+  reporting period and doubled the computed alert rate. It is `is not None` now, and there is a test.
+
 ## 4. How to read the code against the design
 
 | Design claim | Enforced by |
@@ -214,6 +254,9 @@ auditor loses the room.
 | P6 — closure requires a human, with a reason code | `EventStore.record_disposition`, `TestDispositions` |
 | `docs/05` §8 — the audit trail survives the process | `EventStore`, `verify_chain`, `TestAuditChain` |
 | `docs/05` §6 — retention is enforced *and* audited | `EventStore.purge_before`, `TestRetention` |
+| P4 — alert fatigue is measured, not hoped away | `metrics.alert_load`, report §1, `docs/10` §3 |
+| `docs/01` §2 — 85% floor with a stated sample | `metrics.wilson_interval`, report `_actions` |
+| `docs/09` §8 — a failing camera is a finding, not an average | `report` §4, per-camera gate |
 
 ---
 
@@ -294,3 +337,5 @@ and should go through the design docs.
    (`docs/03` §7). The store now holds the dispositions; the loop that consumes them is the product's
    rate of improvement.
 5. **Alert delivery** with the escalation chain, because an alert nobody receives is a log line.
+6. **The triage export** (`docs/10` §5) — dismissed events, with observability fields, out of the
+   store and into the annotation queue. The store holds the signal; nothing consumes it yet.

@@ -90,6 +90,14 @@ CREATE TABLE IF NOT EXISTS suppressed (
     PRIMARY KEY (run_id, camera_id, rule_id, reason)
 );
 
+CREATE TABLE IF NOT EXISTS coverage (
+    run_id       TEXT NOT NULL,
+    camera_id    TEXT NOT NULL,
+    classifiable INTEGER NOT NULL,
+    total        INTEGER NOT NULL,
+    PRIMARY KEY (run_id, camera_id)
+);
+
 CREATE INDEX IF NOT EXISTS idx_events_ts ON events (ts);
 CREATE INDEX IF NOT EXISTS idx_events_status ON events (status);
 CREATE INDEX IF NOT EXISTS idx_audit_event ON audit (event_id);
@@ -341,6 +349,24 @@ class EventStore:
             )
         return True
 
+    def _locate(self, event_id: str, run_id: str | None) -> tuple[str, str]:
+        if run_id is None:
+            rows = self._conn.execute(
+                "SELECT run_id, status FROM events WHERE event_id = ?", (event_id,)
+            ).fetchall()
+        else:
+            rows = self._conn.execute(
+                "SELECT run_id, status FROM events WHERE event_id = ? AND run_id = ?",
+                (event_id, run_id),
+            ).fetchall()
+        if not rows:
+            raise StoreError(f"unknown event {event_id}")
+        if len(rows) > 1:
+            raise StoreError(
+                f"event id {event_id} exists in {len(rows)} runs; pass run_id to disambiguate"
+            )
+        return rows[0]["run_id"], rows[0]["status"]
+
     def record_disposition(
         self,
         event_id: str,
@@ -358,25 +384,9 @@ class EventStore:
         """
         if not actor or actor == "engine":
             raise StoreError("dispositions require a human actor")
-        if run_id is None:
-            rows = self._conn.execute(
-                "SELECT run_id, status FROM events WHERE event_id = ?", (event_id,)
-            ).fetchall()
-        else:
-            rows = self._conn.execute(
-                "SELECT run_id, status FROM events WHERE event_id = ? AND run_id = ?",
-                (event_id, run_id),
-            ).fetchall()
-        if not rows:
-            raise StoreError(f"unknown event {event_id}")
-        if len(rows) > 1:
-            raise StoreError(
-                f"event id {event_id} exists in {len(rows)} runs; pass run_id to disambiguate"
-            )
-        row = rows[0]
-        scope = row["run_id"]
-        if row["status"] in (EventStatus.CLOSED.value, EventStatus.DISMISSED.value):
-            raise StoreError(f"event {event_id} is already {row['status']}")
+        scope, status_now = self._locate(event_id, run_id)
+        if status_now in (EventStatus.CLOSED.value, EventStatus.DISMISSED.value):
+            raise StoreError(f"event {event_id} is already {status_now}")
 
         status = {
             "acknowledged": EventStatus.ACKNOWLEDGED,
@@ -402,6 +412,27 @@ class EventStore:
                     (status.value, scope, event_id),
                 )
             self._append_audit(event_id=event_id, ts=ts, actor=actor, action=action, detail=detail)
+
+    def record_escalation(
+        self,
+        event_id: str,
+        *,
+        ts: float,
+        to: str = "site_safety",
+        run_id: str | None = None,
+    ) -> None:
+        """The engine escalates an unacknowledged event. This is the one status change it owns."""
+        scope, status = self._locate(event_id, run_id)
+        if status in (EventStatus.CLOSED.value, EventStatus.DISMISSED.value):
+            raise StoreError(f"event {event_id} is already {status}")
+        with self._conn:
+            self._conn.execute(
+                "UPDATE events SET status = ?, escalated = 1 WHERE run_id = ? AND event_id = ?",
+                (EventStatus.ESCALATED.value, scope, event_id),
+            )
+            self._append_audit(
+                event_id=event_id, ts=ts, actor="engine", action="escalated", detail=to
+            )
 
     def events(self) -> Iterator[dict[str, Any]]:
         for row in self._conn.execute("SELECT * FROM events ORDER BY ts ASC"):
@@ -445,6 +476,42 @@ class EventStore:
                     " DO UPDATE SET count = excluded.count",
                     (run_id, camera_id, rule_id, reason, count),
                 )
+
+    def record_coverage(self, run_id: str, coverage: dict[str, dict[str, Any]]) -> None:
+        """Persist the classifiable fraction per camera.
+
+        The suppression table records how many observations were declined; this table records
+        what they were declined out of. Without the denominator a coverage report cannot be
+        produced after the fact, and 'we abstained 1,200 times' is not a measurement.
+        """
+        with self._conn:
+            self._conn.execute("DELETE FROM coverage WHERE run_id = ?", (run_id,))
+            for camera_id, report in coverage.items():
+                self._conn.execute(
+                    "INSERT INTO coverage (run_id, camera_id, classifiable, total) VALUES (?, ?, ?, ?)"
+                    " ON CONFLICT (run_id, camera_id) DO UPDATE SET"
+                    " classifiable = excluded.classifiable, total = excluded.total",
+                    (
+                        run_id,
+                        str(camera_id),
+                        int(report.get("classifiable") or 0),
+                        int(report.get("total") or 0),
+                    ),
+                )
+
+    def coverage(self, run_id: str | None = None) -> list[dict[str, Any]]:
+        if run_id is None:
+            rows = self._conn.execute(
+                "SELECT camera_id, SUM(classifiable) AS classifiable, SUM(total) AS total"
+                " FROM coverage GROUP BY camera_id ORDER BY camera_id"
+            )
+        else:
+            rows = self._conn.execute(
+                "SELECT camera_id, classifiable, total FROM coverage WHERE run_id = ?"
+                " ORDER BY camera_id",
+                (run_id,),
+            )
+        return [dict(row) for row in rows]
 
     def suppression_summary(self, run_id: str | None = None) -> list[dict[str, Any]]:
         query = (
@@ -509,6 +576,7 @@ class EventStore:
             "events": scalar("SELECT COUNT(*) FROM events"),
             "audit_entries": scalar("SELECT COUNT(*) FROM audit"),
             "runs": scalar("SELECT COUNT(*) FROM runs"),
+            "coverage_rows": scalar("SELECT COUNT(*) FROM coverage"),
             "undispositioned": scalar(
                 "SELECT COUNT(*) FROM events WHERE status = ?", EventStatus.OPEN.value
             ),

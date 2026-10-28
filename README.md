@@ -10,11 +10,13 @@ dependency-free **reference implementation of the reasoning layer**: the part th
 detection is a defensible event and when the only honest answer is *unknown*.
 
 ```bash
-make test        # 147 behavioural tests, standard library only
+make test        # 197 behavioural tests, standard library only
 make validate    # audit the rule and site configuration for dead or unsafe rules
 make replay      # run a synthetic site through the engine
 make calibrate   # solve a camera calibration and report its honest error
 make store       # replay into SQLite, then verify the tamper-evident audit chain
+make seed-demo   # seed a SYNTHETIC pilot week, for the report format only
+make report      # write the weekly operating report (out/report.md)
 make demo        # regenerate demo/index.html, then open it
 ```
 
@@ -119,6 +121,7 @@ evidence materially shaped this design. Each is a place where the obvious design
 | [`docs/07-implementation.md`](docs/07-implementation.md) | The reference implementation: what it covers, the design changes writing it forced, how to extend it | Engineering, reviewers |
 | [`docs/08-annotation-manual.md`](docs/08-annotation-manual.md) | Label specification, worked examples, ambiguity register, inter-annotator agreement gate | Annotators, ML, safety review |
 | [`docs/09-camera-audit-workbook.md`](docs/09-camera-audit-workbook.md) | Camera capability arithmetic, grading A–D, calibration error, privacy checks, remediation costing | Solutions engineering, customer sponsors |
+| [`docs/10-operating-the-pilot.md`](docs/10-operating-the-pilot.md) | The weekly review: how to read the report, the decision rules, what it cannot tell you, phase-gate criteria | Safety leads, pilot sponsors |
 
 ## What this package deliberately does *not* claim
 
@@ -133,8 +136,8 @@ evidence materially shaped this design. Each is a place where the obvious design
 
 ## Status
 
-Design complete; reasoning layer, calibration geometry and audit store implemented and tested
-(`engine/`, 147 tests). Not implemented: video ingest, any neural network, authentication, central
+Design complete; reasoning layer, calibration geometry, audit store and the measurement/reporting
+loop implemented and tested (`engine/`, 197 tests). Not implemented: video ingest, any neural network, authentication, central
 aggregation, alert delivery — see the honest table in `docs/07-implementation.md` §1.
 
 Two numbers from building it, because they change what a customer should be told:

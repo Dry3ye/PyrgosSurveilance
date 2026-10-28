@@ -7,6 +7,7 @@
     python3 tools/obsidian.py replay --json         # machine-readable output
     python3 tools/obsidian.py replay --store out.db # persist events, audit chain and coverage
     python3 tools/obsidian.py store out.db          # verify the chain and report on the store
+    python3 tools/obsidian.py report out.db         # weekly operating report (markdown)
     python3 tools/obsidian.py demo                  # regenerate demo/index.html
 
 Everything runs on the Python standard library. No network, no models, no footage: this is the
@@ -108,6 +109,7 @@ def _persist(args, rules, site, scenario, result) -> None:
         )
         added = sum(1 for event in result.events if store.append_event(event, run_id=run_id))
         store.record_suppressed(run_id, result.engine.suppressed)
+        store.record_coverage(run_id, result.coverage)
         store.finish_run(run_id, scenario.frames[-1].ts if scenario.frames else 0.0)
         stats = store.stats()
         chain = store.verify_chain()
@@ -144,6 +146,21 @@ def cmd_replay(args) -> int:
     print("severity", severity_breakdown(result.events))
     print()
     print(result.summary())
+    return 0
+
+
+def cmd_report(args) -> int:
+    from report import build_report, render_markdown  # type: ignore
+
+    if not os.path.exists(args.path):
+        print(f"no such store: {args.path}", file=sys.stderr)
+        return 2
+    with EventStore(args.path) as store:
+        report = build_report(store, sla_s=args.sla)
+    if args.json:
+        print(json.dumps(report, indent=2))
+    else:
+        print(render_markdown(report))
     return 0
 
 
@@ -227,6 +244,12 @@ def main(argv: list[str] | None = None) -> int:
     store_cmd = sub.add_parser("store", help="verify and report on an event store")
     store_cmd.add_argument("path")
     store_cmd.set_defaults(func=cmd_store)
+
+    report_cmd = sub.add_parser("report", help="weekly operating report from an event store")
+    report_cmd.add_argument("path")
+    report_cmd.add_argument("--json", action="store_true", help="emit the payload as JSON")
+    report_cmd.add_argument("--sla", type=float, default=300.0, help="response SLA in seconds")
+    report_cmd.set_defaults(func=cmd_report)
 
     demo = sub.add_parser("demo", help="regenerate the operator board")
     demo.add_argument("--scenario", default="riverside-morning", choices=sorted(SCENARIOS))

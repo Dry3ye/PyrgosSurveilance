@@ -3,7 +3,7 @@
 
 PY ?= python3
 
-.PHONY: help test validate rules replay demo calibrate store serve clean
+.PHONY: help test validate rules replay demo calibrate store seed-demo report serve clean
 
 help:
 	@echo "make test      run the behavioural test suite"
@@ -12,6 +12,8 @@ help:
 	@echo "make replay    run the demo scenario through the engine"
 	@echo "make store     replay into a SQLite event store and verify its audit chain"
 	@echo "make calibrate solve the example camera calibration"
+	@echo "make seed-demo seed a SYNTHETIC pilot week into out/pilot.db"
+	@echo "make report    write out/report.md from the pilot store"
 	@echo "make demo      regenerate demo/index.html"
 	@echo "make serve     serve demo/ at http://0.0.0.0:8000"
 
@@ -33,9 +35,21 @@ demo:
 calibrate:
 	$(PY) tools/calibrate.py config/cameras/calibration-example.csv
 
+STORE ?= out/pilot.db
+
 store:
 	$(PY) tools/obsidian.py replay --store out/events.db
 	$(PY) tools/obsidian.py store out/events.db
+
+seed-demo:
+	$(PY) tools/seed_pilot.py $(STORE)
+
+report: $(STORE)
+	$(PY) tools/report.py $(STORE) --out out/report.md
+
+$(STORE):
+	@echo "no store at $(STORE) -- run 'make seed-demo' first (synthetic data)"
+	@exit 2
 
 serve:
 	$(PY) -m http.server 8000 --bind 0.0.0.0 --directory demo
