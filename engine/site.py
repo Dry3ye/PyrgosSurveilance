@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from .engine import ZoneRegistry, ZoneSpec
+from .geometry import DegenerateCalibration, apply_homography
 from .miniyaml import load_file
 
 
@@ -19,12 +20,25 @@ class SiteConfigError(ValueError):
 
 @dataclass(frozen=True)
 class Calibration:
+    """How much a camera's ground-plane mapping can be trusted.
+
+    ``sigma_m`` is the measured error from ``tools/calibrate.py``, not an assumed one. A camera
+    may declare a homography without a matrix (installed by a third party); it may not declare
+    a matrix that is not 3x3.
+    """
+
     has_homography: bool = False
     sigma_m: float | None = None
+    homography: tuple[tuple[float, float, float], ...] | None = None
 
     @property
     def metric_rules_allowed(self) -> bool:
         return self.has_homography and self.sigma_m is not None
+
+    def image_to_ground(self, x: float, y: float) -> tuple[float, float]:
+        if self.homography is None:
+            raise ValueError("camera has no homography matrix")
+        return apply_homography([list(row) for row in self.homography], x, y)
 
 
 @dataclass(frozen=True)
@@ -70,6 +84,19 @@ class Site:
         return {z["id"]: z.get("policy", "") for z in self.raw_zones if "id" in z}
 
 
+def _parse_homography(camera_id: object, raw: object):
+    """Accept a 3x3 numeric matrix, reject anything else with a useful message."""
+    if raw is None:
+        return None
+    try:
+        rows = [[float(v) for v in row] for row in raw]  # type: ignore[union-attr]
+    except (TypeError, ValueError):
+        raise SiteConfigError(f"camera {camera_id}: homography must be a 3x3 numeric matrix")
+    if len(rows) != 3 or any(len(row) != 3 for row in rows):
+        raise SiteConfigError(f"camera {camera_id}: homography must be 3 rows of 3 numbers")
+    return tuple(tuple(row) for row in rows)
+
+
 def load_site(path: str) -> Site:
     data = load_file(path)
     site = data.get("site") or {}
@@ -81,9 +108,11 @@ def load_site(path: str) -> Site:
         if "id" not in raw:
             raise SiteConfigError("every camera needs an id")
         cal_raw = raw.get("calibration") or {}
+        matrix = _parse_homography(raw.get("id"), cal_raw.get("homography"))
         calibration = Calibration(
-            has_homography=bool(cal_raw.get("has_homography", False)),
+            has_homography=bool(cal_raw.get("has_homography", matrix is not None)),
             sigma_m=cal_raw.get("sigma_m"),
+            homography=matrix,
         )
         if calibration.has_homography and calibration.sigma_m is None:
             raise SiteConfigError(

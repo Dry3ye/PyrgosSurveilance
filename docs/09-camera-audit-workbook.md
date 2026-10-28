@@ -133,13 +133,30 @@ Metric rules — edge proximity, exclusion distance, crane swing radius — need
 homography **and a measured error**. Without the error the rule must not exist, because a distance
 with unknown error is a number, not a measurement (`docs/02` D04).
 
-How to measure `sigma_m`:
+How to measure `sigma_m` — the tool does steps 3–4 for you:
 
-1. Pick 6–10 ground points spread across the intended coverage, ideally at both near and far range.
-2. Measure the true position of each with a tape or a surveyor's mark.
-3. Solve the homography on 4 of them; use the remaining points as a held-out check.
-4. Report the **held-out** error, not the fit residual. `sigma_m` is the RMS held-out error.
+```bash
+python3 tools/calibrate.py --template > survey.csv     # label,image_x,image_y,ground_x,ground_y
+python3 tools/calibrate.py survey.csv                  # per-point errors, held-out RMS, verdict
+python3 tools/calibrate.py survey.csv --yaml           # paste the result into config/site/
+```
+
+1. Pick 6–10 ground points spread across the intended coverage, at both near and far range.
+2. For each, read the pixel coordinate and the true site coordinate (tape or surveyor's mark).
+3. The tool solves the homography on all points and computes **leave-one-out** error — it refits
+   without each point in turn, so every reported error is a genuine prediction.
+4. The number to put in the site file is the held-out RMS, not the fit residual. Expect the gap to
+   be large: an eight-point survey with ~2 px of measurement noise gives a 0.04 m fit residual and a
+   0.21 m held-out error.
 5. Repeat after any re-aim, lens change or firmware update that touches the image pipeline.
+
+Two things the tool will tell you that a spreadsheet will not:
+
+- **Which corner is worst.** Above, the RMS reads 0.21 m while one corner is out by 0.56 m. The rule
+  fires everywhere except where the geometry is worst, so the worst point is the one to fix.
+- **Whether a point is wrong.** Least squares spreads one bad measurement across the whole fit, so the
+  bad point is usually *not* the one with the largest residual. The tool tests whether dropping a point
+  collapses the fit at all the others, and only names a suspect when that evidence is unambiguous.
 
 Practical guidance:
 

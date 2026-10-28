@@ -10,11 +10,17 @@ dependency-free **reference implementation of the reasoning layer**: the part th
 detection is a defensible event and when the only honest answer is *unknown*.
 
 ```bash
-make test        # 74 behavioural tests, standard library only
+make test        # 147 behavioural tests, standard library only
 make validate    # audit the rule and site configuration for dead or unsafe rules
 make replay      # run a synthetic site through the engine
+make calibrate   # solve a camera calibration and report its honest error
+make store       # replay into SQLite, then verify the tamper-evident audit chain
 make demo        # regenerate demo/index.html, then open it
 ```
+
+Standard library only, no models, no footage, no network. The reasoning layer, the calibration
+geometry and the audit store are real; the video ingest and the neural networks are the deliberately
+absent parts (see the table in `docs/07`).
 
 ---
 
@@ -127,9 +133,18 @@ evidence materially shaped this design. Each is a place where the obvious design
 
 ## Status
 
-Design complete; reasoning layer implemented and tested (`engine/`, 74 tests). Not implemented: video
-ingest, any neural network, calibration tooling, storage, alert delivery — see the honest table in
-`docs/07-implementation.md` §1.
+Design complete; reasoning layer, calibration geometry and audit store implemented and tested
+(`engine/`, 147 tests). Not implemented: video ingest, any neural network, authentication, central
+aggregation, alert delivery — see the honest table in `docs/07-implementation.md` §1.
+
+Two numbers from building it, because they change what a customer should be told:
+
+- **A calibration is worth 0.21 m, not 0.04 m.** On a realistic eight-point survey the fit residual is
+  0.04 m and the held-out error is 0.21 m, with one corner at 0.56 m — which is why the edge rule
+  abstains near its threshold instead of asserting a distance it cannot defend.
+- **Least squares hides a bad survey point rather than exposing it.** The point with the largest
+  residual was not the wrong one. The store and the calibration tool both report what they cannot
+  prove, and nothing else.
 
 The demo is worth two minutes: `demo/index.html` shows an alert queue where **dismissal requires a
 reason code**, a panel listing what the system *declined* to alert on and why (4,503 abstentions in

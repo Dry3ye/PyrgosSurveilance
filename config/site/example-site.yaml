@@ -9,6 +9,10 @@
 #   has_homography: true  -> metric rules (edge distance) may assert
 #   has_homography: false -> camera is screening-grade: zone rules only, distances are UNKNOWN
 #   sigma_m               -> one-sigma ground-plane error; fed into the rule engine, not ignored
+#   homography            -> optional 3x3 image->ground mapping, from tools/calibrate.py
+#
+# Run `python3 tools/calibrate.py config/cameras/calibration-example.csv` to see how sigma_m is
+# produced, and `python3 tools/obsidian.py validate` to check the rules against it.
 
 site:
   id: site-riverside-phase2
@@ -27,7 +31,11 @@ cameras:
     purpose: Detect workers near the unprotected level-3 north edge
     calibration:
       has_homography: true
-      sigma_m: 0.35
+      sigma_m: 0.21                 # held-out LOO RMS from config/cameras/calibration-example.csv
+      homography:                   # image pixels -> site metres; regenerate with tools/calibrate.py
+        - [0.012577, 0.000964, -1.458588]
+        - [0.000423, 0.020959, -2.958726]
+        - [0.000002, 0.000094, 1.000000]
     grade: A
     notes: "Best camera on site; side-on to the edge, 4 MP, good contrast. Carries the fall rules."
 

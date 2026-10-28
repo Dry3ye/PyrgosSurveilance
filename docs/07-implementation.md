@@ -6,13 +6,16 @@ A working implementation of the **reasoning layer** — the part that turns per-
 into confirmed, deduplicated, evidence-backed events, and the part that decides when *not* to alert.
 
 It exists because the design makes a strong claim (`docs/01` §2: precision comes from reasoning, not
-from detection) and a claim like that should be executable, not just asserted. Roughly 1,200 lines of
-Python, standard library only, no models, no footage, no network.
+from detection) and a claim like that should be executable, not just asserted. About 3,000 lines of
+Python, standard library only, no models, no footage, no network: reasoning, calibration geometry and
+a durable, tamper-evident event store.
 
 ```bash
-make test        # 55 behavioural tests
+make test        # 147 behavioural tests
 make validate    # check rules + site configuration
 make replay      # run the scenario, print events and declines
+make calibrate   # solve the example camera calibration
+make store       # replay into SQLite, then verify the audit chain
 make demo        # regenerate demo/index.html
 ```
 
@@ -29,11 +32,13 @@ make demo        # regenerate demo/index.html
 | Rules and site configuration as validated data | **Implemented** | `engine/rules.py`, `engine/site.py`, `config/` |
 | Configuration audit (dead rules, bad calibration) | **Implemented** | `engine/site.py` |
 | Coverage / abstention reporting | **Implemented** | `engine/compliance.py` |
+| Ground-plane calibration (DLT, held-out error) | **Implemented** | `engine/geometry.py`, `tools/calibrate.py` |
+| Metric distances: point-to-edge, zone polygons | **Implemented** | `engine/geometry.py` |
+| Durable event store, audit chain, retention | **Implemented** | `engine/store.py` |
 | Synthetic scenario harness + operator board | **Implemented** | `engine/scenarios.py`, `tools/build_demo.py` |
 | Video ingest, decode, RTSP/WebRTC | Not implemented | see `docs/01` §4 |
 | Any neural network (detector, pose, PPE classifier) | Not implemented | see `docs/03` §1 |
-| Calibration tooling / homography solve | Not implemented | see `docs/01` §4.4 |
-| Storage, API, auth, multi-tenancy | Not implemented | see `docs/01` §7–8 |
+| API, auth, multi-tenancy, central aggregation | Not implemented | see `docs/01` §7–8 |
 | Alert delivery (push, SMS, radio) | Not implemented | see `docs/01` §6 |
 
 The missing pieces are the ones that need a camera, a GPU, or a cloud account. The implemented piece
@@ -47,6 +52,8 @@ is the one that decides whether the product is usable.
 engine/
   model.py        Track, Frame, Event, Compliance, Suppressed, audit entries
   compliance.py   observability envelopes, three-valued assessment, coverage
+  geometry.py     homography solve, held-out error, ground-plane distances
+  store.py        SQLite event store, hash-chained audit trail, retention
   rules.py        typed rule schema + strict validation
   site.py         cameras, calibration, zones, configuration audit
   engine.py       the state machine: evaluate -> persist -> confirm -> dedupe
@@ -58,10 +65,15 @@ config/
   rules/mvp.yaml          the six MVP rules, each with an evidence basis and note
   site/example-site.yaml  cameras, calibration state, zones and their policies
 tools/
-  obsidian.py     CLI: validate | rules | replay | demo
+  obsidian.py     CLI: validate | rules | replay | store | demo
   build_demo.py   generates demo/index.html
+  calibrate.py    solve a camera's calibration, report its error, emit site config
+  camera_audit.py decide what each existing camera can be used for
 tests/
-  test_engine.py  55 tests, each naming the design claim it protects
+  test_engine.py         reasoning layer behaviour
+  test_geometry.py       calibration maths, honest error reporting
+  test_camera_audit.py   capability grades and standoff arithmetic
+  test_store.py          persistence, audit chain, tampering, retention
 ```
 
 ---
@@ -92,12 +104,96 @@ became the coverage report, which became the camera-audit feedback loop.
 same failure as "region too small", and reporting the former as the latter sends engineers to fix
 camera placement when the model was not run. Trivial in code, material in triage.
 
+**3.5 A held-out error estimate is not the same as a fit residual, and the gap is large.** The
+calibration tool reports leave-one-out error, and on a realistic eight-point survey with ~2 px of
+measurement noise the in-sample residual is 0.04 m while the held-out error is 0.21 m — and the worst
+corner is 0.56 m. That gap is the difference between "the edge rule works everywhere" and "the edge
+rule is only trustworthy on three sides of the yard". Any tool that reports only the fit residual is
+reporting the number that is guaranteed to look good (`engine/geometry.py`, `docs/09` §5).
+
+**3.6 Least squares hides a bad control point instead of exposing it.** Perturbing one survey point
+by 40 px raised the residual of *every* point, and the bad point was not the one with the largest
+residual. What it does do is poison the fit: drop it, and the others collapse to near-zero error. The
+outlier test is therefore a collapse test, and it declines to name a suspect unless the collapse is
+unambiguous — a tool that confidently names the wrong point costs an installer an hour on a ladder.
+
+**3.7 An audit chain is only worth having if you test the attacks.** Half of `tests/test_store.py` is
+tampering: edit an actor, delete an entry, reorder, recompute one entry's own hash. Each is detected,
+and the last one is the interesting case — a careful attacker can fix a single entry, which is
+exactly why the head hash has to be copied somewhere else on a schedule.
+
 Two smaller ones: metric rules must be zone-scoped (an earlier build evaluated edge distance for
 tracks with no edge zone, producing thousands of meaningless `no_geometry` abstentions), and the
 engine must never close an event itself — closure requires an actor, because an auto-closed alert is
 a fiction and the audit trail is the product.
 
 ---
+
+## 3a. Calibration: `engine/geometry.py`
+
+The distance rules are the ones a customer will argue about, so the error behind them is measured
+rather than declared. `tools/calibrate.py` takes a survey sheet (image pixel ↔ site metres) and
+prints, in this order:
+
+1. the per-point table with **fit** and **held-out** error;
+2. the honest number: leave-one-out RMS, labelled as a lower bound when only four points exist;
+3. any suspect control point, or nothing at all if the evidence is not clear;
+4. the verdict against the rule's `max_sigma_m`, and the site-config fragment to paste in.
+
+```text
+fit residual (in-sample)  : 0.038 m   <- always optimistic
+calibration error         : 0.210 m   (held out)
+worst point               : 0.560 m
+verdict                   : excellent
+
+NOTE: the worst control point is out by 0.56 m, above the +/-0.5 m requirement. The error is not
+uniform across the frame: add a control point near that corner if the rule matters there.
+
+METRIC RULES: enabled. Error is within the +/-0.5 m requirement of the edge-proximity rule.
+```
+
+The point of that last note is that a single RMS hides the thing that matters. An installer who sees
+"0.21 m, excellent" ships; an installer who sees "0.56 m in that corner" walks 30 m and measures one
+more point. The engine then consumes the measured error: the edge rule refuses to assert when
+`distance + sigma` crosses the threshold, and the site audit refuses to bind a metric rule to a camera
+whose `sigma_m` exceeds the rule's `max_sigma_m`.
+
+Geometry also owns the ground-plane predicates the rules need — point-to-polyline distance for the
+leading edge, point-in-polygon for exclusion zones (with the safe default that a person straddling
+the line counts as inside).
+
+## 3b. Persistence: `engine/store.py`
+
+SQLite, because an edge node should not need a database service to be running for the audit trail to
+exist. Three tables matter:
+
+- **`runs`** records the site, the `ruleset_hash`, and the model version. This is the answer to "which
+  policy and which model produced this alert in March", which is the question an insurer or a
+  regulator will actually ask.
+- **`events`** are keyed on `(run_id, event_id)`. An edge process restarts its counter every time, so
+  `EV-000001` recurs on every run; keying on the event id alone would silently drop the second run's
+  first alert. That is the sort of defect that shows up as "the dashboard lost an event" months later.
+- **`audit`** is the hash chain, and `verify_chain()` walks it in one pass.
+
+Two rules are enforced in code rather than in documentation:
+
+- **The engine may not disposition.** `record_disposition` raises for `actor="engine"`. Creation and
+  escalation are the system's; acknowledgement, action, closure and dismissal are a human's. An alert
+  that closes itself is a fiction, and the audit trail is the product.
+- **A dismissal needs a reason code.** Without one the call raises. The reason taxonomy is the
+  training signal (`docs/01` §5.4), so it cannot be optional.
+
+Retention is implemented as `purge_before()`, which deletes closed events older than the cutoff **and
+writes an audit entry saying so**. Deletion is a legal obligation (`docs/05` §6); an unaudited deletion
+is indistinguishable from tampering.
+
+### What the chain does and does not prove
+
+It proves that no single row can be altered, deleted or reordered without detection. It does **not**
+stop someone with write access from rewriting the whole chain consistently, which is why the head hash
+should be copied to a second system on a schedule (a customer receipt log, a notary, an S3 object lock).
+Say this to a customer plainly. A vendor who implies "immutable" and is asked how by a competent
+auditor loses the room.
 
 ## 4. How to read the code against the design
 
@@ -114,6 +210,10 @@ a fiction and the audit trail is the product.
 | Coverage gaps are alerts | `Engine._scene_event`, `TestCoverageGap` |
 | §5.3 — a misconfigured rule fails loudly | `rules.RuleSpec.validate`, `TestRuleValidation` |
 | `docs/02` §8 — observations, not legal conclusions | `RuleSpec.basis`, `_describe`, board rendering |
+| P3 — the error behind a distance is measured, not declared | `tools/calibrate.py`, `Calibration.sigma_m` |
+| P6 — closure requires a human, with a reason code | `EventStore.record_disposition`, `TestDispositions` |
+| `docs/05` §8 — the audit trail survives the process | `EventStore`, `verify_chain`, `TestAuditChain` |
+| `docs/05` §6 — retention is enforced *and* audited | `EventStore.purge_before`, `TestRetention` |
 
 ---
 
@@ -172,8 +272,12 @@ and should go through the design docs.
   camera with a shared event bus; the state machine here is deliberately simple enough to port.
 - **Timestamps are simulated seconds.** Production must handle camera clock skew, NTP drift and
   variable frame intervals; `Frame.ts` is the seam where that lands.
-- **No persistence.** Events live in memory; the audit log requirement (`docs/05` §8) needs durable,
-  append-only storage before any real deployment.
+- **The store is local and single-writer.** SQLite is the right shape for an edge node and the wrong
+  shape for a multi-site estate. Central aggregation (Postgres, a message bus, per-tenant isolation)
+  is designed in `docs/01` §7 but not built here.
+- **No login, roles or operator identity.** Dispositions record a supplied actor string, not an
+  authenticated one. Until authentication exists, the audit trail proves *what* was done and lets you
+  claim *who* on trust — which is not enough for a compliance record.
 
 ---
 
@@ -182,9 +286,11 @@ and should go through the design docs.
 1. **A real detector behind `Track`.** Start with the gate detector and a person-crop PPE classifier
    (`docs/03` §1), evaluated with the stratified protocol in `docs/03` §5. Nothing else matters until
    this produces honest per-camera numbers.
-2. **Calibration tooling** — 4-point homography against a site plan with residual reporting, because
-   every metric rule depends on it and it is currently an input the operator must supply.
-3. **Durable event store + audit log** — the compliance position depends on it (`docs/05` §8).
+2. **Calibration at the edge** — the maths is here, but an installer needs it on a phone: tap four
+   ground marks on a live frame, get the error, done. The current CLI is a desk tool.
+3. **Head-hash externalisation** — the chain is only tamper-evident against someone who does not have
+   the store. Copy the head somewhere else, daily, and record the receipt.
 4. **Feedback loop** — dispositions → triage queue → dataset version → challenger → canary
-   (`docs/03` §7). The loop is the product's rate of improvement.
+   (`docs/03` §7). The store now holds the dispositions; the loop that consumes them is the product's
+   rate of improvement.
 5. **Alert delivery** with the escalation chain, because an alert nobody receives is a log line.
