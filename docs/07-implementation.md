@@ -11,13 +11,14 @@ Python, standard library only, no models, no footage, no network: reasoning, cal
 a durable, tamper-evident event store.
 
 ```bash
-make test        # 197 behavioural tests
+make test        # 224 behavioural tests
 make validate    # check rules + site configuration
 make replay      # run the scenario, print events and declines
 make calibrate   # solve the example camera calibration
 make store       # replay into SQLite, then verify the audit chain
 make seed-demo   # seed a SYNTHETIC pilot week (for the report format only)
 make report      # write out/report.md from the pilot store
+make triage      # export dismissals to out/triage/ as a routed annotation queue
 make demo        # regenerate demo/index.html
 ```
 
@@ -39,6 +40,7 @@ make demo        # regenerate demo/index.html
 | Durable event store, audit chain, retention | **Implemented** | `engine/store.py` |
 | Precision proxy with Wilson intervals, response stats | **Implemented** | `engine/metrics.py` |
 | Weekly operating report with an action list | **Implemented** | `tools/report.py`, `docs/10` |
+| Triage export with reason-code validation | **Implemented** | `engine/triage.py`, `tools/triage.py` |
 | Synthetic scenario harness + operator board | **Implemented** | `engine/scenarios.py`, `tools/build_demo.py` |
 | Video ingest, decode, RTSP/WebRTC | Not implemented | see `docs/01` §4 |
 | Any neural network (detector, pose, PPE classifier) | Not implemented | see `docs/03` §1 |
@@ -59,6 +61,7 @@ engine/
   geometry.py     homography solve, held-out error, ground-plane distances
   store.py        SQLite event store, hash-chained audit trail, retention
   metrics.py      precision proxy, Wilson intervals, response times, alert load
+  triage.py       dismissal routing, reason-code conflict detection, deterministic sampling
   rules.py        typed rule schema + strict validation
   site.py         cameras, calibration, zones, configuration audit
   engine.py       the state machine: evaluate -> persist -> confirm -> dedupe
@@ -75,6 +78,7 @@ tools/
   calibrate.py    solve a camera's calibration, report its error, emit site config
   camera_audit.py decide what each existing camera can be used for
   report.py       weekly operating report from the store
+  triage.py       export the annotation queue
   seed_pilot.py   SYNTHETIC pilot week, for the report format only
 tests/
   test_engine.py         reasoning layer behaviour
@@ -83,6 +87,7 @@ tests/
   test_store.py          persistence, audit chain, tampering, retention
   test_metrics.py        precision classification, intervals, response, coverage
   test_report.py         report honesty: denominators, intervals, decision rules
+  test_triage.py         routing, contradicted labels, deterministic selection
 ```
 
 ---
@@ -227,13 +232,50 @@ already below the floor.
 31% would have reported the failing camera as "acceptable on average", which is precisely the failure
 mode `docs/09` exists to prevent.
 
-Two smaller findings:
+A third, from seeding the demo data: **the report faithfully reported a lie.** The seed generator
+inferred each event's run from its hour offset, and the comparison was written against itself, so all
+22 events landed in the first run. The report then computed an 8-hour period and a 2.8 alerts/hour
+rate, and was right about the store it was given. The generator was the defect — but the fact that the
+report's arithmetic (period from run records, rate from events) made the error visible within a minute
+is the argument for keeping those two numbers derived from different places.
 
-- **"Acknowledged" is the wrong definition of response.** The first version counted only
+**"Acknowledged" is the wrong definition of response.** The first version counted only
   `acknowledged` dispositions and reported 21 of 22 alerts as ignored — because supervisors acted on
   them directly and never pressed acknowledge. Response now counts any human action.
 - **A run starting at `t=0` contributed zero hours.** `if run["started_ts"]` silently halved the
   reporting period and doubled the computed alert rate. It is `is not None` now, and there is a test.
+
+## 3d. Triage: `engine/triage.py`
+
+The store accumulates the only free labelled data the system will ever see, and a queue that says
+"2,400 dismissals" is not work. The export routes each dismissal to the person who can act on it,
+and — more usefully — **argues with the reason code**:
+
+```
+pilot-day3-EV-003  ppe.helmet.absent_in_zone  (false_positive_occlusion)
+    - dismissed as occlusion, but the engine measured occlusion=0.12:
+      either the reason code or the occlusion estimate is wrong
+```
+
+Three contradictions are checked, and each maps to a distinct real defect:
+
+| Dismissed as | Contradicted by | What it usually means |
+|---|---|---|
+| `false_positive_occlusion` | recorded occlusion < 0.25 | the reason code is a mis-click, or the occlusion estimate is broken |
+| `false_positive_lighting` | recorded lux above the operating minimum | same, one button over |
+| `false_positive_model` | subject below the resolvability envelope | **the observability gate failed** — the reading should never have been asserted, so this is not a model problem at all |
+
+That third one matters commercially: without it, a pilot would send a month of "model errors" to the
+ML team when the real fix is an envelope in `engine/compliance.py`.
+
+Two properties make the export trustworthy as a record:
+
+- **Deterministic.** Near-identical frames collapse into buckets, and survivors are chosen by a hash
+  of `(run_id, event_id)`. The same store always yields the same dataset, and the manifest's
+  `dataset_hash` identifies it. Exporting again next week does not reshuffle history.
+- **Conflicts are excluded from the default path.** Flagged items are exported (a human needs to see
+  them) but counted separately in the manifest, so "how much of this dataset is unresolved" has an
+  answer.
 
 ## 4. How to read the code against the design
 
@@ -257,6 +299,8 @@ Two smaller findings:
 | P4 — alert fatigue is measured, not hoped away | `metrics.alert_load`, report §1, `docs/10` §3 |
 | `docs/01` §2 — 85% floor with a stated sample | `metrics.wilson_interval`, report `_actions` |
 | `docs/09` §8 — a failing camera is a finding, not an average | `report` §4, per-camera gate |
+| `docs/08` §8 — a contradicted label is worse than none | `triage._conflicts`, `TestConflicts` |
+| `docs/03` §7 — datasets are versioned and reproducible | `TriageQueue.dataset_hash` |
 
 ---
 
@@ -337,5 +381,6 @@ and should go through the design docs.
    (`docs/03` §7). The store now holds the dispositions; the loop that consumes them is the product's
    rate of improvement.
 5. **Alert delivery** with the escalation chain, because an alert nobody receives is a log line.
-6. **The triage export** (`docs/10` §5) — dismissed events, with observability fields, out of the
-   store and into the annotation queue. The store holds the signal; nothing consumes it yet.
+6. **An annotation tool** — the export is a queue with no UI. A keyboard-driven frame viewer with a
+   forced `unknown` path (`docs/08` §9) is the next piece, and it is the one that turns the queue
+   into a dataset.

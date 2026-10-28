@@ -126,15 +126,21 @@ Say this out loud in the meeting, every week, because someone will otherwise for
 Dispositions are the only labelled data the system generates for free, and they are only useful if
 they leave the database:
 
-1. **Weekly**, export the dismissed events with their observability fields to the triage queue
-   (`event_id`, `rule_id`, `reason`, `person_px`, `occlusion`, `blur`, `lux`, `distance_band`,
-   evidence frame).
-2. **Reason codes route the work**: `false_positive_model` → model/data; `false_positive_occlusion`
-   or `too_small_*` → camera or envelope; `false_positive_zone_polygon` → configuration;
-   `legitimate_exception` → rule logic (the exception should be modelled, not dismissed).
-3. **Monthly**, the accumulated frames become a challenger training set, versioned and hashed
+1. **Weekly**, run `make triage`. It writes `out/triage/` — `triage.jsonl` for the annotation tool,
+   `triage.csv` for the safety lead, `manifest.json` with the counts and the dataset hash.
+2. **The export routes the work itself**, so the hour is spent on decisions rather than sorting:
+   `false_positive_model` → ML; `false_positive_occlusion` / `false_positive_lighting` → envelope or
+   camera; `false_positive_zone_polygon` → configuration; `legitimate_exception` → rule logic (an
+   exception dismissed every week is a missing rule, not a nuisance); `duplicate` → dedupe;
+   no reason code → the supervisor, with the frame attached.
+3. **Resolve the conflicts before the data goes anywhere near a model.** The export flags reason
+   codes that contradict the recorded measurements — occluded at occlusion 0.08, a lighting problem
+   in bright sun, a "model error" on a subject too small to have been asserted at all. On the
+   synthetic pilot these are 3 of 9 dismissals, which is roughly the rate to expect in week one.
+   A contradicted label is worse than no label: it teaches the model to reproduce the mis-click.
+4. **Monthly**, the accumulated frames become a challenger training set, versioned and hashed
    (`docs/08` §8). A model that beats the incumbent on the *held-out site* data is a candidate.
-4. **Never** tune a threshold on the same week you evaluate it. The report is a measurement; the
+5. **Never** tune a threshold on the same week you evaluate it. The report is a measurement; the
    next week is the test.
 
 ---

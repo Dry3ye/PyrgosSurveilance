@@ -220,6 +220,61 @@ Every unresolved case gets an entry; entries are closed by the safety reviewer, 
 
 ---
 
+## 8a. Where the frames actually come from: the triage queue
+
+Two sources feed this manual, and they are not equivalent.
+
+**Sampled frames** (§8, `docs/03` §4.2) give an unbiased view of the site and are the only way to
+measure recall. They are expensive and slow.
+
+**Dismissed alerts** (`make triage`) are free, already labelled, and biased by definition — a frame
+the system alerted on is not a random sample of the site. They are worth far more per frame than
+random samples, but only for the question *"is this rule right on this camera"*, never for
+*"how much of the site is compliant"*. Mixing the two into one number is how a dataset ends up
+reporting 90% compliance on a site where the only places anyone looked were the places something
+was flagged.
+
+The export (`out/triage/`) produces three files:
+
+| File | For |
+|---|---|
+| `triage.jsonl` | the annotation tool; one item per line, with observability fields and bbox |
+| `triage.csv` | the safety lead's spreadsheet, because they will ask |
+| `manifest.json` | counts, owners, dataset hash, privacy note |
+
+Each item carries a `route` naming an owner, because "2,400 dismissals" is a filing cabinet, not
+work:
+
+| Route | Owner | What it means |
+|---|---|---|
+| `model` | ML | a confident call a supervisor judged wrong, in good conditions |
+| `envelope` | ML | the reading was at the edge of assessability — the threshold or the geometry is wrong |
+| `camera` | solutions eng. | the image itself is degraded; no model change helps |
+| `configuration` | solutions eng. | the zone polygon disagrees with the site plan |
+| `rule_logic` | safety lead + product | a real observation that is legitimately not actionable |
+| `dedupe` | product | the same condition reported twice |
+| `manual` | safety lead | dismissed with no usable reason code |
+
+**Three checks run before anything is exportable**, because a contradicted label trains the model to
+reproduce a supervisor's mis-click:
+
+1. dismissed as `false_positive_occlusion` while the engine recorded occlusion < 0.25;
+2. dismissed as `false_positive_lighting` while local illumination was above the operating minimum;
+3. dismissed as `false_positive_model` on a subject *below* the resolvability envelope — in which
+   case the defect is in the observability gate, not the classifier, and sending it to the ML team
+   wastes a month.
+
+Flagged items carry a `conflicts` list and a raised priority. **They must not enter a training set
+until a human resolves them.** The manifest counts them separately so this is visible rather than
+honourable.
+
+Selection is deterministic: near-identical frames collapse into buckets of (rule, camera, reason,
+resolution band, occlusion band), and the survivors are chosen by a stable hash. Re-running the
+export reproduces the same dataset from the same store, and the manifest's `dataset_hash` identifies
+which frames a model was trained on. That is the difference between a dataset and a folder.
+
+---
+
 ## 9. Tooling requirements (before hiring annotators)
 
 1. Frame-level: bounding box + per-attribute tri-state + observability fields, keyboard-driven,
@@ -240,4 +295,6 @@ Every unresolved case gets an entry; entries are closed by the safety reviewer, 
 - [ ] Ambiguity register triaged, with rulings recorded
 - [ ] Gold set established; QC cadence agreed
 - [ ] Dataset v1 exported, hashed, and registered with counts and class balance
+- [ ] Triage export wired up (`make triage`); every route has a named owner and a weekly slot
+- [ ] Conflicting reason codes resolved or excluded before the first training run
 - [ ] Negative library ≥ 500 hard negatives, tagged and queryable

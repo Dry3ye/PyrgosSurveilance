@@ -31,63 +31,67 @@ SITE_ID = "site-riverside-phase2"
 HOUR = 3600.0
 DAY = 24 * HOUR
 
-# (rule, severity, camera, zone, description, hours_after_run_start, disposition, actor_delay_s, reason)
+# (run_id, rule, severity, camera, zone, description, hours_into_shift, disposition, reply_delay_s, reason)
+#
+# Three shifts across a week. The run id is explicit: an earlier version inferred it from the hour
+# offset and silently put all 22 events in the first run, which made the weekly report's denominator
+# wrong and hid the drift the report is supposed to show.
 WEEK = [
-    # ---- run 1: Monday morning -------------------------------------------------------
-    ("fall.edge.proximity", Severity.P2, "cam-01", "z-l3-north-edge",
+    # ---- Monday shift ---------------------------------------------------------------
+    ("pilot-day1", "fall.edge.proximity", Severity.P2, "cam-01", "z-l3-north-edge",
      "Worker within 1.5 m of an unprotected leading edge", 0.4, "actioned", 95, None),
-    ("fall.edge.proximity", Severity.P2, "cam-01", "z-l3-north-edge",
+    ("pilot-day1", "fall.edge.proximity", Severity.P2, "cam-01", "z-l3-north-edge",
      "Worker within 1.5 m of an unprotected leading edge", 2.1, "closed", 240, None),
-    ("ppe.helmet.absent_in_zone", Severity.P2, "cam-02", "z-l2-laydown",
+    ("pilot-day1", "ppe.helmet.absent_in_zone", Severity.P2, "cam-02", "z-l2-laydown",
      "Head protection not observed in a zone that requires it", 0.9,
      "dismissed", 60, "false_positive_occlusion"),
-    ("ppe.helmet.absent_in_zone", Severity.P2, "cam-02", "z-l2-laydown",
+    ("pilot-day1", "ppe.helmet.absent_in_zone", Severity.P2, "cam-02", "z-l2-laydown",
      "Head protection not observed in a zone that requires it", 1.1,
      "dismissed", 45, "false_positive_occlusion"),
-    ("ppe.helmet.absent_in_zone", Severity.P2, "cam-02", "z-l2-laydown",
+    ("pilot-day1", "ppe.helmet.absent_in_zone", Severity.P2, "cam-02", "z-l2-laydown",
      "Head protection not observed in a zone that requires it", 3.4,
      "dismissed", 80, "false_positive_occlusion"),
-    ("ppe.vest.absent_in_zone", Severity.P2, "cam-02", "z-l2-laydown",
+    ("pilot-day1", "ppe.vest.absent_in_zone", Severity.P2, "cam-02", "z-l2-laydown",
      "Hi-visibility garment not observed in a high-vis zone", 4.0, "actioned", 150, None),
-    ("zone.exclusion.intrusion", Severity.P1, "cam-01", "z-crane-swing",
+    ("pilot-day1", "zone.exclusion.intrusion", Severity.P1, "cam-01", "z-crane-swing",
      "Person inside the crane swing exclusion zone without a banksman", 5.2, "actioned", 35, None),
-    # ---- run 2: Wednesday ------------------------------------------------------------
-    ("fall.edge.proximity", Severity.P2, "cam-01", "z-l3-north-edge",
+    # ---- Wednesday shift ------------------------------------------------------------
+    ("pilot-day3", "fall.edge.proximity", Severity.P2, "cam-01", "z-l3-north-edge",
      "Worker within 1.5 m of an unprotected leading edge", 0.6,
      "dismissed", 120, "legitimate_exception"),
-    ("fall.edge.proximity", Severity.P2, "cam-01", "z-l3-north-edge",
+    ("pilot-day3", "fall.edge.proximity", Severity.P2, "cam-01", "z-l3-north-edge",
      "Worker within 1.5 m of an unprotected leading edge", 3.8, "actioned", 70, None),
-    ("ppe.helmet.absent_in_zone", Severity.P2, "cam-02", "z-l2-laydown",
+    ("pilot-day3", "ppe.helmet.absent_in_zone", Severity.P2, "cam-02", "z-l2-laydown",
      "Head protection not observed in a zone that requires it", 1.5,
      "dismissed", 40, "false_positive_occlusion"),
-    ("ppe.helmet.absent_in_zone", Severity.P2, "cam-02", "z-l2-laydown",
+    ("pilot-day3", "ppe.helmet.absent_in_zone", Severity.P2, "cam-02", "z-l2-laydown",
      "Head protection not observed in a zone that requires it", 2.2,
      "dismissed", 55, "false_positive_model"),
-    ("ppe.vest.absent_in_zone", Severity.P2, "cam-02", "z-l2-laydown",
+    ("pilot-day3", "ppe.vest.absent_in_zone", Severity.P2, "cam-02", "z-l2-laydown",
      "Hi-visibility garment not observed in a high-vis zone", 2.9, "closed", 300, None),
-    ("ppe.vest.absent_in_zone", Severity.P2, "cam-02", "z-l2-laydown",
+    ("pilot-day3", "ppe.vest.absent_in_zone", Severity.P2, "cam-02", "z-l2-laydown",
      "Hi-visibility garment not observed in a high-vis zone", 3.2,
      "dismissed", 90, "duplicate"),
-    ("person.down.no_motion", Severity.P1, "cam-01", "z-l3-north-edge",
+    ("pilot-day3", "person.down.no_motion", Severity.P1, "cam-01", "z-l3-north-edge",
      "Person immobile in a work-at-height zone for 30 s", 5.9, "actioned", 25, None),
-    ("zone.exclusion.intrusion", Severity.P1, "cam-01", "z-crane-swing",
+    ("pilot-day3", "zone.exclusion.intrusion", Severity.P1, "cam-01", "z-crane-swing",
      "Person inside the crane swing exclusion zone without a banksman", 6.4, "escalated", None, None),
-    # ---- run 3: Friday ---------------------------------------------------------------
-    ("fall.edge.proximity", Severity.P2, "cam-01", "z-l3-north-edge",
+    # ---- Friday shift ---------------------------------------------------------------
+    ("pilot-day5", "fall.edge.proximity", Severity.P2, "cam-01", "z-l3-north-edge",
      "Worker within 1.5 m of an unprotected leading edge", 0.3, "actioned", 60, None),
-    ("fall.edge.proximity", Severity.P2, "cam-01", "z-l3-north-edge",
+    ("pilot-day5", "fall.edge.proximity", Severity.P2, "cam-01", "z-l3-north-edge",
      "Worker within 1.5 m of an unprotected leading edge", 4.4, "open", None, None),
-    ("ppe.helmet.absent_in_zone", Severity.P2, "cam-02", "z-l2-laydown",
+    ("pilot-day5", "ppe.helmet.absent_in_zone", Severity.P2, "cam-02", "z-l2-laydown",
      "Head protection not observed in a zone that requires it", 1.0,
      "dismissed", 50, "false_positive_occlusion"),
-    ("ppe.helmet.absent_in_zone", Severity.P2, "cam-02", "z-l2-laydown",
+    ("pilot-day5", "ppe.helmet.absent_in_zone", Severity.P2, "cam-02", "z-l2-laydown",
      "Head protection not observed in a zone that requires it", 1.8,
      "dismissed", 65, "false_positive_lighting"),
-    ("ppe.vest.absent_in_zone", Severity.P2, "cam-02", "z-l2-laydown",
+    ("pilot-day5", "ppe.vest.absent_in_zone", Severity.P2, "cam-02", "z-l2-laydown",
      "Hi-visibility garment not observed in a high-vis zone", 2.4, "actioned", 210, None),
-    ("ppe.vest.absent_in_zone", Severity.P2, "cam-02", "z-l2-laydown",
+    ("pilot-day5", "ppe.vest.absent_in_zone", Severity.P2, "cam-02", "z-l2-laydown",
      "Hi-visibility garment not observed in a high-vis zone", 3.1, "open", None, None),
-    ("zone.exclusion.intrusion", Severity.P1, "cam-03", "z-gate2-interface",
+    ("pilot-day5", "zone.exclusion.intrusion", Severity.P1, "cam-03", "z-gate2-interface",
      "Person inside the vehicle exclusion zone at Gate 2", 5.0, "acknowledged", 480, None),
 ]
 
@@ -96,6 +100,23 @@ RUNS = [
     ("pilot-day3", 2 * DAY, 2 * DAY + 8 * HOUR),
     ("pilot-day5", 4 * DAY, 4 * DAY + 8 * HOUR),
 ]
+
+# Per-camera measurement profiles, so the seeded observability looks like a real site rather than
+# a constant. cam-02 is the high, wide mount: smaller people, more occlusion.
+OBSERVABILITY = {
+    "cam-01": {"person_px": 168.0, "occlusion": 0.06, "blur": 142.0, "lux": 420.0},
+    "cam-02": {"person_px": 88.0, "occlusion": 0.12, "blur": 96.0, "lux": 210.0},
+    "cam-03": {"person_px": 64.0, "occlusion": 0.18, "blur": 88.0, "lux": 380.0},
+}
+
+# Most dismissals are consistent with what the camera measured. A few are not, and the triage
+# export is supposed to catch exactly those: this is the most common real-world defect in a pilot,
+# where a supervisor clicks the nearest button and the label quietly becomes a lie.
+MISCLICKED = {
+    ("pilot-day1", 3),   # dismissed as occlusion at occlusion=0.12
+    ("pilot-day3", 3),   # dismissed as occlusion at occlusion=0.12
+    ("pilot-day5", 4),   # dismissed as lighting at lux=210
+}
 
 CAMERAS = [
     # cam-02 is the story: high alert count, low coverage, and therefore noise.
@@ -138,10 +159,9 @@ def seed(path: str) -> str:
 
         # Events, with dispositions where a supervisor made one.
         index_by_run: dict[str, int] = {run_id: 0 for run_id, _, _ in RUNS}
-        for (rule, sev, cam, zone, desc, offset, disposition, delay, reason) in WEEK:
-            run_id, start, _ = _run_for(offset)
+        for (run_id, rule, sev, cam, zone, desc, offset, disposition, delay, reason) in WEEK:
             index_by_run[run_id] += 1
-            ts = start + offset * HOUR
+            ts = _run_start(run_id) + offset * HOUR
             event = Event(
                 rule_id=rule,
                 rule_version=1,
@@ -153,7 +173,7 @@ def seed(path: str) -> str:
                 zone=zone,
                 track_id=f"w{index_by_run[run_id]}",
                 basis="standard" if rule != "ppe.vest.absent_in_zone" else "site_policy",
-                observability={"person_px": 104.0, "occlusion": 0.12, "blur": 140.0},
+                observability=_observability(run_id, index_by_run[run_id], cam, reason),
                 evidence=Evidence(bbox=BBox(600, 300, 660, 470), frame_ts=ts),
                 event_id=f"{run_id}-EV-{index_by_run[run_id]:03d}",
             )
@@ -189,11 +209,28 @@ def seed(path: str) -> str:
     return path
 
 
-def _run_for(offset_hours: float):
-    for run_id, start, end in RUNS:
-        if start <= start + offset_hours * HOUR <= end:
-            return run_id, start, end
-    return RUNS[-1]
+def _observability(run_id: str, index: int, camera_id: str, reason: str | None) -> dict[str, float]:
+    """Make the recorded measurements consistent with a truthful reason code.
+
+    A supervisor who dismisses as `false_positive_occlusion` and is telling the truth will have
+    been looking at a genuinely occluded subject. Seeding a uniform occlusion value would make
+    every dismissal look contradictory, which is a property of the generator, not the site.
+    """
+    values = dict(OBSERVABILITY.get(camera_id, OBSERVABILITY["cam-01"]))
+    if (run_id, index) in MISCLICKED:
+        return values
+    if reason == "false_positive_occlusion":
+        values["occlusion"] = 0.55
+    elif reason == "false_positive_lighting":
+        values["lux"] = 18.0
+    return values
+
+
+def _run_start(run_id: str) -> float:
+    for candidate, start, _ in RUNS:
+        if candidate == run_id:
+            return start
+    raise KeyError(run_id)
 
 
 def main(argv: list[str] | None = None) -> int:

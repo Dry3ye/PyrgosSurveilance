@@ -3,7 +3,7 @@
 
 PY ?= python3
 
-.PHONY: help test validate rules replay demo calibrate store seed-demo report serve clean
+.PHONY: help test validate rules replay demo calibrate store seed-demo report triage serve clean
 
 help:
 	@echo "make test      run the behavioural test suite"
@@ -14,6 +14,7 @@ help:
 	@echo "make calibrate solve the example camera calibration"
 	@echo "make seed-demo seed a SYNTHETIC pilot week into out/pilot.db"
 	@echo "make report    write out/report.md from the pilot store"
+	@echo "make triage    export dismissals to out/triage/ (routed annotation queue)"
 	@echo "make demo      regenerate demo/index.html"
 	@echo "make serve     serve demo/ at http://0.0.0.0:8000"
 
@@ -46,6 +47,9 @@ seed-demo:
 
 report: $(STORE)
 	$(PY) tools/report.py $(STORE) --out out/report.md
+
+triage: $(STORE)
+	$(PY) tools/triage.py $(STORE) export --out out/triage
 
 $(STORE):
 	@echo "no store at $(STORE) -- run 'make seed-demo' first (synthetic data)"

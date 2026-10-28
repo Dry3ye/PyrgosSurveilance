@@ -8,6 +8,7 @@
     python3 tools/obsidian.py replay --store out.db # persist events, audit chain and coverage
     python3 tools/obsidian.py store out.db          # verify the chain and report on the store
     python3 tools/obsidian.py report out.db         # weekly operating report (markdown)
+    python3 tools/obsidian.py triage out.db --out DIR   # export dismissals to an annotation queue
     python3 tools/obsidian.py demo                  # regenerate demo/index.html
 
 Everything runs on the Python standard library. No network, no models, no footage: this is the
@@ -164,6 +165,26 @@ def cmd_report(args) -> int:
     return 0
 
 
+def cmd_triage(args) -> int:
+    from triage import build_queue, export, render_summary  # type: ignore
+
+    if not os.path.exists(args.path):
+        print(f"no such store: {args.path}", file=sys.stderr)
+        return 2
+    with EventStore(args.path) as store:
+        queue = build_queue(list(store.events()), max_per_bucket=args.max_per_bucket)
+    if args.out:
+        manifest = export(queue, args.out)
+        print(
+            f"exported {manifest['exported']} of {manifest['dismissed_total']} dismissed alerts to "
+            f"{args.out}/ (dataset {manifest['dataset_hash']})"
+        )
+    else:
+        print(json.dumps(queue.manifest(), indent=2) if args.json
+              else render_summary(queue, queue.manifest()))
+    return 0
+
+
 def cmd_store(args) -> int:
     with EventStore(args.path) as store:
         stats = store.stats()
@@ -244,6 +265,13 @@ def main(argv: list[str] | None = None) -> int:
     store_cmd = sub.add_parser("store", help="verify and report on an event store")
     store_cmd.add_argument("path")
     store_cmd.set_defaults(func=cmd_store)
+
+    triage_cmd = sub.add_parser("triage", help="export dismissals into a routed annotation queue")
+    triage_cmd.add_argument("path")
+    triage_cmd.add_argument("--out", default=None, help="write jsonl/csv/manifest here")
+    triage_cmd.add_argument("--json", action="store_true", help="emit the manifest as JSON")
+    triage_cmd.add_argument("--max-per-bucket", type=int, default=3)
+    triage_cmd.set_defaults(func=cmd_triage)
 
     report_cmd = sub.add_parser("report", help="weekly operating report from an event store")
     report_cmd.add_argument("path")

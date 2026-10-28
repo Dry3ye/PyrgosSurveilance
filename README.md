@@ -10,13 +10,14 @@ dependency-free **reference implementation of the reasoning layer**: the part th
 detection is a defensible event and when the only honest answer is *unknown*.
 
 ```bash
-make test        # 197 behavioural tests, standard library only
+make test        # 224 behavioural tests, standard library only
 make validate    # audit the rule and site configuration for dead or unsafe rules
 make replay      # run a synthetic site through the engine
 make calibrate   # solve a camera calibration and report its honest error
 make store       # replay into SQLite, then verify the tamper-evident audit chain
 make seed-demo   # seed a SYNTHETIC pilot week, for the report format only
 make report      # write the weekly operating report (out/report.md)
+make triage      # export dismissals to out/triage/ as a routed annotation queue
 make demo        # regenerate demo/index.html, then open it
 ```
 
@@ -136,8 +137,8 @@ evidence materially shaped this design. Each is a place where the obvious design
 
 ## Status
 
-Design complete; reasoning layer, calibration geometry, audit store and the measurement/reporting
-loop implemented and tested (`engine/`, 197 tests). Not implemented: video ingest, any neural network, authentication, central
+Design complete; reasoning layer, calibration geometry, audit store, the measurement/reporting loop
+and the triage export implemented and tested (`engine/`, 224 tests). Not implemented: video ingest, any neural network, authentication, central
 aggregation, alert delivery — see the honest table in `docs/07-implementation.md` §1.
 
 Two numbers from building it, because they change what a customer should be told:
@@ -148,6 +149,10 @@ Two numbers from building it, because they change what a customer should be told
 - **Least squares hides a bad survey point rather than exposing it.** The point with the largest
   residual was not the wrong one. The store and the calibration tool both report what they cannot
   prove, and nothing else.
+- **Three of nine dismissals in the synthetic pilot contradict the camera's own measurements** —
+  a supervisor dismissing for occlusion at occlusion 0.08, a lighting problem in bright sun. Those
+  are flagged and kept out of the training set, because a contradicted label teaches the model to
+  reproduce the mis-click.
 
 The demo is worth two minutes: `demo/index.html` shows an alert queue where **dismissal requires a
 reason code**, a panel listing what the system *declined* to alert on and why (4,503 abstentions in
