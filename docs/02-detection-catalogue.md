@@ -186,6 +186,14 @@ want.
 
 **Grade B.** This is the highest-value detection in the product and the hardest of the MVP set.
 
+**Implementation note (Phase 0).** The first draft specified two rules — a P2 at 1.5 m and a P1 at
+0.6 m. Building it exposed that at a realistic ±0.35 m calibration error the 0.6 m threshold sits
+*inside* the noise: the rule can never assert, and worse, it fails silently. The shipped MVP therefore
+has one rule at 1.5 m that declares `max_sigma_m: 0.5` and reports `calibration_too_coarse` on cameras
+that cannot support it. Urgency increases through the acknowledge SLA, not through a second threshold.
+This is the kind of thing that only shows up when you build the abstention logic, and it is the
+argument for building it early.
+
 ---
 
 ### D05 — Person down / no-motion

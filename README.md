@@ -4,9 +4,17 @@ A real-time computer-vision system for construction site safety: detecting OSHA-
 exposures and their precursor conditions, and getting a verifiable alert in front of a supervisor
 fast enough to intervene.
 
-This repository currently holds the **Phase 0 design package** — requirements, architecture,
-detection specification, ML/data strategy, evaluation plan, and the privacy/regulatory dossier that
-the rest of the build depends on.
+This repository holds the **Phase 0 design package** — requirements, architecture, detection
+specification, ML/data strategy, evaluation plan, privacy/regulatory dossier — plus a working,
+dependency-free **reference implementation of the reasoning layer**: the part that decides when a
+detection is a defensible event and when the only honest answer is *unknown*.
+
+```bash
+make test        # 74 behavioural tests, standard library only
+make validate    # audit the rule and site configuration for dead or unsafe rules
+make replay      # run a synthetic site through the engine
+make demo        # regenerate demo/index.html, then open it
+```
 
 ---
 
@@ -54,8 +62,8 @@ That is the entire premise of the product. It is also why the design spends more
 
 ## What the research changed
 
-Eight findings from the literature, the standards, and the (thin) published field evidence materially
-shaped this design. Each is a place where the obvious design is the wrong one.
+Nine findings from the literature, the standards, the arithmetic, and the (thin) published field
+evidence materially shaped this design. Each is a place where the obvious design is the wrong one.
 
 1. **The reasoning layer, not the detector, produces the precision.** A hybrid detector + reasoning
    pipeline cut false alarms on real construction footage from **18.6% to 4.1%** while keeping an
@@ -84,6 +92,13 @@ shaped this design. Each is a place where the obvious design is the wrong one.
 8. **The EU AI Act high-risk deadline moved to 2 December 2027** (Reg. (EU) 2026/1744), while the
    prohibitions — including workplace emotion recognition — have applied since February 2025
    [R41][R15]. That is a runway to build to the standard, not a licence to ignore it.
+9. **The hard hat, not the vest, sets the camera requirement.** A head region needs 24 px and is
+   ~13% of body height, so a helmet verdict needs a ~180 px person — about 16 m of standoff for a
+   1080p camera at 60°. Most existing site cameras resolve 40–75 px people at yard range: enough to
+   see a person, not enough to say anything about their head. Cameras that cannot meet the gate are
+   reported as coverage gaps rather than silently producing abstentions. The arithmetic is executable
+   (`tools/camera_audit.py`), so a customer conversation about "we already have 40 cameras" becomes a
+   per-camera capability table instead of an argument.
 
 ## Document map
 
@@ -95,6 +110,9 @@ shaped this design. Each is a place where the obvious design is the wrong one.
 | [`docs/04-evaluation-and-pilot.md`](docs/04-evaluation-and-pilot.md) | Metric definitions, measurement protocol, acceptance gates, shadow-mode pilot design, statistical caveats | Safety leads, pilot sponsors, investors doing diligence |
 | [`docs/05-privacy-and-compliance.md`](docs/05-privacy-and-compliance.md) | GDPR / EU AI Act, POPIA (South Africa), US biometric law, worker notice, DPIA outline, engineering controls | Legal, DPO, HSE leadership |
 | [`docs/06-references.md`](docs/06-references.md) | Annotated source list with links | Anyone checking a claim |
+| [`docs/07-implementation.md`](docs/07-implementation.md) | The reference implementation: what it covers, the design changes writing it forced, how to extend it | Engineering, reviewers |
+| [`docs/08-annotation-manual.md`](docs/08-annotation-manual.md) | Label specification, worked examples, ambiguity register, inter-annotator agreement gate | Annotators, ML, safety review |
+| [`docs/09-camera-audit-workbook.md`](docs/09-camera-audit-workbook.md) | Camera capability arithmetic, grading A–D, calibration error, privacy checks, remediation costing | Solutions engineering, customer sponsors |
 
 ## What this package deliberately does *not* claim
 
@@ -109,9 +127,18 @@ shaped this design. Each is a place where the obvious design is the wrong one.
 
 ## Status
 
-Design complete, no code. Suggested next step: the six-week Phase 0 discovery items in
-`docs/01-system-design.md` §12 — camera audit, detection shortlist sign-off, labelling pilot with
-inter-annotator agreement, ground-truth capture, DPIA, hardware benchmark, and pilot agreement.
+Design complete; reasoning layer implemented and tested (`engine/`, 74 tests). Not implemented: video
+ingest, any neural network, calibration tooling, storage, alert delivery — see the honest table in
+`docs/07-implementation.md` §1.
+
+The demo is worth two minutes: `demo/index.html` shows an alert queue where **dismissal requires a
+reason code**, a panel listing what the system *declined* to alert on and why (4,503 abstentions in
+the demo scenario), per-camera coverage against a 60% gate, and a scenario where the correct output is
+silence.
+
+Next: the Phase 0 discovery items in `docs/01-system-design.md` §12 — camera audit, detection
+shortlist sign-off, labelling pilot with inter-annotator agreement, ground-truth capture, DPIA,
+hardware benchmark, pilot agreement — and, in parallel, a real detector behind the `Track` interface.
 
 ## Licence
 

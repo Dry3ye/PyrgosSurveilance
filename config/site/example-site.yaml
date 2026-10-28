@@ -1,0 +1,81 @@
+# Site plan: zones, camera placement and calibration state.
+#
+# This file is the join between computer vision and safety management. A rule cannot fire unless
+# the zone it depends on exists here, is bound to a camera, and says what policy makes it
+# mandatory. That is deliberate: it forces the customer to state a policy before the product
+# asserts a violation (see docs/02 section 8).
+#
+# calibration:
+#   has_homography: true  -> metric rules (edge distance) may assert
+#   has_homography: false -> camera is screening-grade: zone rules only, distances are UNKNOWN
+#   sigma_m               -> one-sigma ground-plane error; fed into the rule engine, not ignored
+
+site:
+  id: site-riverside-phase2
+  name: Riverside Phase 2
+  timezone: Africa/Johannesburg
+  shift:
+    day_start_local: 06:00
+    day_end_local: 18:00
+
+cameras:
+  - id: cam-01
+    name: Level 3 north -- leading edge
+    resolution: 2688x1520
+    fps: 25
+    mounting_height_m: 4.2
+    purpose: Detect workers near the unprotected level-3 north edge
+    calibration:
+      has_homography: true
+      sigma_m: 0.35
+    grade: A
+    notes: "Best camera on site; side-on to the edge, 4 MP, good contrast. Carries the fall rules."
+
+  - id: cam-02
+    name: Level 2 -- laydown and access
+    resolution: 1920x1080
+    fps: 20
+    mounting_height_m: 5.8
+    purpose: PPE compliance in the level-2 laydown area
+    calibration:
+      has_homography: true
+      sigma_m: 0.6
+    grade: B
+    notes: "Mounted high and wide: workers are 90-140 px, so helmets are inside the envelope but vests are marginal."
+
+  - id: cam-03
+    name: Gate 2 -- pedestrian and plant interface
+    resolution: 1280x720
+    fps: 15
+    mounting_height_m: 3.0
+    purpose: High-visibility and exclusion-zone monitoring at the vehicle gate
+    calibration:
+      has_homography: false
+      sigma_m: null
+    grade: C
+    notes: "Legacy 720p camera with no plan registration. Zone rules only; metric rules must return UNKNOWN on this camera."
+
+zones:
+  - id: z-l3-north-edge
+    name: Level 3 north leading edge
+    classes: [leading_edge, work_at_height, head_protection_required]
+    cameras: [cam-01]
+    policy: "Fall protection plan FP-2026 rev C; 1926.501(b)(1) applies at 6 ft and above"
+
+  - id: z-l2-laydown
+    name: Level 2 laydown area
+    classes: [head_protection_required, high_vis_required]
+    cameras: [cam-02]
+    policy: "Site rule S-04: hard hats and Class 2 hi-vis in all material handling areas"
+
+  - id: z-crane-swing
+    name: Crane 1 swing radius
+    classes: [exclusion]
+    cameras: [cam-01]
+    policy: "Lifting plan LP-11: 1926.1424 work area control; entry only with banksman"
+
+  - id: z-gate2-interface
+    name: Gate 2 vehicle interface
+    classes: [high_vis_required, exclusion]
+    cameras: [cam-03]
+    policy: "Traffic management plan TM-03, MUTCD Part 6 where public traffic is exposed"

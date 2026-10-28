@@ -226,42 +226,62 @@ This is the mechanism that turns the 18.6% → 4.1% false-alarm result into an e
 
 ### 5.3 Rule specification
 
-Rules are declarative, versioned data — not code — so a safety manager can review them and so a
+Rules are declarative, versioned data — not code — so that a safety manager can review them and a
 site can be reconfigured without a release.
 
+An earlier draft of this document showed a general condition tree (nested `all:` / `not:`). The
+reference implementation deliberately narrowed that to a **typed predicate set**: a flat, validated
+schema per rule kind. The reasons are practical:
+
+- a condition tree needs an expression grammar, a sandbox, and a test discipline of its own;
+- a flat schema can be *validated at load time* — "a `ppe_absent` rule without an `attribute` can
+  never fire" becomes a startup error rather than a silent no-op discovered three months later;
+- reviewers can diff it, and a safety manager can read it without a manual.
+
 ```yaml
-id: ppe.helmet.absent_in_zone
-version: 3
-severity: P2
-description: >
-  Person inside a head-protection-mandatory zone with a resolvable head region and
-  no helmet detected, sustained for 4 s.
-when:
-  entity: track
-  all:
-    - track.in_zone: {zone_class: head_protection_required}
-    - attribute: {name: helmet, state: non_compliant, min_conf: 0.80}
-    - observability: {min_person_px: 60, max_occlusion: 0.35}
-    - persistence: {duration_s: 4.0, min_frames: 8, max_gap_s: 0.6}
-    - schedule: {shift: day, weekdays: [Mon, Tue, Wed, Thu, Fri, Sat]}
-    - not: {suppression_window: active}
-then:
-  event: {class: ppe_missing, subject: helmet, dedupe_key: "rule+track+zone"}
-  evidence: {clip_pre_s: 10, clip_post_s: 5, annotated_frame: true}
-  route: {primary: zone_supervisor, escalate_after_s: 300, escalate_to: site_safety}
+- id: ppe.helmet.absent_in_zone
+  version: 1
+  kind: ppe_absent                    # ppe_absent | zone_intrusion | edge_proximity | person_down
+  severity: P2
+  basis: standard                     # standard | site_policy | system  (drives alert wording)
+  zone_class: head_protection_required
+  attribute: helmet
+  require_upright: true
+  persistence_s: 4.0                  # condition must hold this long
+  min_frames: 8                       # ...and be seen on this many frames
+  max_gap_s: 0.6                      # a longer gap breaks the run
+  cooldown_s: 600                     # one alert per sustained condition
+  escalate_after_s: 300
+  evidence_pre_s: 10
+  evidence_post_s: 5
+  description: Head protection not observed in a zone that requires it
+  notes: "1926.100(a) ..."
 ```
+
+The observability envelope (`min_person_px`, `min_part_px`, `max_occlusion`, blur, lux) is **not** a
+per-rule field: it lives with the attribute (see `03-ml-and-data-strategy.md` §2), because the
+question "can a 60-pixel head be assessed?" has one answer per attribute, not one per rule. Duplicating
+it per rule is how inconsistent thresholds get shipped.
 
 Rule authoring rules:
 
 - **Every rule requires persistence.** Single-frame violations are noise. Typical 2–6 s for
-  environmental conditions, 0.5–2 s for imminent-danger conditions.
-- **Hysteresis** on both entry and exit, so a tracker ID flicker does not create a second alert.
-- **Cooldown per (rule, track, zone)**: one alert per sustained condition, not per frame. A worker
+  environmental conditions, 0.5–2 s for imminent-danger conditions. A P1 rule with a long window is
+  a configuration error, except for `person_down`, whose signal is inherently slow.
+- **One rule per condition.** Two rules over the same predicate at different thresholds produce a
+  duplicate alert for one situation; urgency should escalate over time via the acknowledge SLA, not
+  by adding rules. (This is why the MVP has a single edge-proximity rule rather than 1.5 m and 0.6 m
+  tiers — the second was unsupportable against a ±0.35 m calibration anyway.)
+- **Hysteresis** on both entry and exit, so a tracker ID flicker does not create a second alert, and a
+  brief occlusion freezes the timer instead of forgiving the condition.
+- **Cooldown per (rule, subject, zone)**: one alert per sustained condition, not per frame. A worker
   without a helmet for 20 minutes is *one* alert with a duration, not 240 alerts.
 - **Suppression windows** for known conditions ("concrete pour on level 2, 06:00–14:00, vest rule
   suspended") — audited, time-boxed, with an approver recorded. This is how you survive real site
   operations without switching the system off.
 - **Severity is a property of the rule and the zone**, not of the detector confidence.
+- **Metric rules declare their calibration requirement** (`max_sigma_m`). If the camera cannot meet
+  it, the rule reports `calibration_too_coarse` instead of firing unreliably or silently never firing.
 
 ### 5.4 Event lifecycle
 

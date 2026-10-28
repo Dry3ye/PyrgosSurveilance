@@ -1,0 +1,327 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Obsidian Surveillance — operator board (synthetic scenario)</title>
+<style>
+:root {
+  --bg: #0d1117; --panel: #151b23; --panel-2: #1b232d; --line: #2a3441;
+  --text: #e6edf3; --muted: #8b98a5; --dim: #5d6b7a;
+  --p1: #f85149; --p2: #d29922; --p3: #3fb950; --info: #58a6ff;
+  --accent: #7ee787;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  padding: 24px; max-width: 1280px; margin: 0 auto;
+}
+h1 { font-size: 20px; font-weight: 650; margin: 0 0 4px; letter-spacing: -0.01em; }
+h2 { font-size: 13px; font-weight: 650; text-transform: uppercase; letter-spacing: 0.08em;
+     color: var(--muted); margin: 32px 0 12px; }
+a { color: var(--info); text-decoration: none; }
+code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+.sub { color: var(--muted); font-size: 13px; margin: 0 0 4px; }
+.banner {
+  background: #1c2128; border: 1px solid var(--line); border-left: 3px solid var(--info);
+  border-radius: 6px; padding: 10px 14px; margin: 18px 0 0; font-size: 12.5px; color: var(--muted);
+}
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin-top: 16px; }
+.kpi { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; }
+.kpi .v { font-size: 22px; font-weight: 650; letter-spacing: -0.02em; }
+.kpi .l { font-size: 11px; text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); margin-top: 2px; }
+.grid { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+@media (max-width: 940px) { .grid { grid-template-columns: 1fr; } }
+.card {
+  background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
+  padding: 14px 16px; margin-bottom: 12px;
+}
+.card.p1 { border-left: 3px solid var(--p1); }
+.card.p2 { border-left: 3px solid var(--p2); }
+.card.p3 { border-left: 3px solid var(--p3); }
+.card.sys { border-left: 3px solid var(--dim); }
+.card.done { opacity: 0.62; }
+.row { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.pill {
+  font-size: 10.5px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;
+  padding: 2px 7px; border-radius: 999px; border: 1px solid currentColor;
+}
+.pill.p1 { color: var(--p1); } .pill.p2 { color: var(--p2); } .pill.p3 { color: var(--p3); }
+.pill.sys { color: var(--muted); }
+.pill.status { color: var(--info); border-color: var(--line); background: var(--panel-2); }
+.pill.basis { color: var(--muted); border-color: var(--line); }
+.pill.basis.standard { color: var(--accent); }
+.desc { margin: 8px 0 10px; font-size: 14px; }
+.meta { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 6px 14px;
+        font-size: 12px; color: var(--muted); }
+.meta b { color: var(--text); font-weight: 550; }
+.evidence { display: flex; gap: 12px; margin: 12px 0 10px; align-items: stretch; }
+svg.view { background: #0a0e14; border: 1px solid var(--line); border-radius: 6px; width: 100%; max-width: 340px; height: auto; }
+.audit { font-size: 11.5px; color: var(--muted); border-top: 1px dashed var(--line); padding-top: 8px; margin-top: 10px; }
+.audit div { margin: 2px 0; }
+.actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+button {
+  font: inherit; font-size: 12px; padding: 5px 10px; border-radius: 6px; cursor: pointer;
+  background: var(--panel-2); color: var(--text); border: 1px solid var(--line);
+}
+button:hover { border-color: var(--muted); }
+button.primary { border-color: #2ea043; color: #7ee787; }
+button.danger { border-color: #6e2a26; color: #ff9d95; }
+select { font: inherit; font-size: 12px; padding: 5px 8px; border-radius: 6px;
+         background: var(--panel-2); color: var(--text); border: 1px solid var(--line); }
+table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+th { text-align: left; font-weight: 600; color: var(--muted); font-size: 11px;
+     text-transform: uppercase; letter-spacing: 0.06em; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+td { padding: 7px 8px; border-bottom: 1px solid #1f2732; vertical-align: top; }
+tr:last-child td { border-bottom: none; }
+.muted { color: var(--muted); }
+.dim { color: var(--dim); }
+.bar { height: 6px; background: #0a0e14; border-radius: 3px; overflow: hidden; margin-top: 6px; position: relative; }
+.bar > span { display: block; height: 100%; background: var(--info); }
+.bar.fail > span { background: var(--p1); }
+.bar .gate { position: absolute; top: -2px; bottom: -2px; width: 1px; background: var(--muted); left: 60%; }
+.empty { color: var(--muted); font-size: 13px; padding: 10px 0; }
+.note { font-size: 12px; color: var(--dim); margin-top: 8px; }
+footer { margin-top: 40px; padding-top: 16px; border-top: 1px solid var(--line);
+         color: var(--dim); font-size: 12px; }
+</style>
+</head>
+<body>
+  <h1 id="site-name">…</h1>
+  <p class="sub" id="site-sub"></p>
+  <p class="sub" id="scenario-desc" style="max-width:80ch"></p>
+
+  <div class="banner">
+    <b>Synthetic scenario.</b> No footage is used. Frames are generated by
+    <code>engine/scenarios.py</code> and processed by the real rule engine
+    (<code>engine/</code>): the three-valued logic, persistence windows, dedupe, cooldown,
+    geometry abstention and escalation in this board are the shipped implementation, not a mock-up.
+    Dispositions you make here are client-side only and are not persisted.
+  </div>
+
+  <div class="kpis" id="kpis"></div>
+
+  <div class="grid">
+    <div>
+      <h2>Alert queue — with evidence and disposition</h2>
+      <div id="events"></div>
+    </div>
+    <div>
+      <h2>What the system declined to alert on</h2>
+      <p class="sub" style="margin-bottom:10px">
+        Unobservable situations are recorded as <code>unknown</code>, never as violations. This list
+        is the reason the alert queue above is short enough to be read.
+      </p>
+      <div class="card" style="padding:0; overflow:hidden" id="declined"></div>
+
+      <h2>Camera coverage</h2>
+      <p class="sub" style="margin-bottom:10px">
+        The fraction of person-observations that could be decided at all. A camera below the
+        60% gate is a coverage gap to fix, not a compliance success.
+      </p>
+      <div id="coverage"></div>
+    </div>
+  </div>
+
+  <h2>Rules in force</h2>
+  <div class="card" style="padding:0; overflow:hidden" id="rules"></div>
+
+  <h2>Configuration audit</h2>
+  <div class="card" style="padding:0; overflow:hidden" id="findings"></div>
+
+  <footer>
+    Obsidian Surveillance · Phase 0 reference implementation ·
+    regenerate with <code>python3 tools/build_demo.py</code> ·
+    design documents in <code>docs/</code>
+  </footer>
+
+<script>window.__DATA__ = {"site": {"id": "site-riverside-phase2", "name": "Riverside Phase 2", "timezone": "Africa/Johannesburg"}, "scenario": {"name": "riverside-morning", "description": "One 10-minute window on a pilot site: two genuine PPE observations, a tiered edge-proximity sequence, an exclusion intrusion, a person-down, four observations the system must abstain on, and a camera failure.", "frames": 9304, "duration_label": "11:40", "camera_count": 3}, "kpis": {"alerts": 6, "p1": 3, "p2": 3, "escalated": 6, "declined": 4503, "mean_confirm_s": 7.5, "coverage_min": 0.293}, "events": [{"event_id": "EV-000004", "rule_id": "zone.exclusion.intrusion", "severity": "P1", "status": "escalated", "description": "person inside exclusion zone in zone z-gate2-interface (zone_intrusion)", "camera": "cam-03", "zone": "z-gate2-interface", "basis": "site_policy", "confidence": 0.9, "ts_label": "05:00", "confirmed_in_s": 1.0, "duration_s": 59.8, "escalate_after_s": 60, "escalated": true, "observability": {"person_px": 160.0, "occlusion": 0.05}, "bbox": [380, 540, 441, 700], "audit": [{"at": "05:00", "actor": "engine", "action": "created", "detail": "zone.exclusion.intrusion"}, {"at": "06:00", "actor": "engine", "action": "escalated", "detail": "site_safety"}], "dismiss_reason": null}, {"event_id": "EV-000005", "rule_id": "zone.exclusion.intrusion", "severity": "P1", "status": "escalated", "description": "person inside exclusion zone in zone z-crane-swing (zone_intrusion)", "camera": "cam-01", "zone": "z-crane-swing", "basis": "site_policy", "confidence": 0.9, "ts_label": "05:40", "confirmed_in_s": 1.0, "duration_s": 79.8, "escalate_after_s": 60, "escalated": true, "observability": {"person_px": 150.0, "occlusion": 0.05}, "bbox": [760, 550, 817, 700], "audit": [{"at": "05:40", "actor": "engine", "action": "created", "detail": "zone.exclusion.intrusion"}, {"at": "06:40", "actor": "engine", "action": "escalated", "detail": "site_safety"}], "dismiss_reason": null}, {"event_id": "EV-000006", "rule_id": "person.down.no_motion", "severity": "P1", "status": "escalated", "description": "person not upright and not moving in zone z-l3-north-edge (person_down)", "camera": "cam-01", "zone": "z-l3-north-edge", "basis": "system", "confidence": 0.8, "ts_label": "08:30", "confirmed_in_s": 30.0, "duration_s": 89.8, "escalate_after_s": 120, "escalated": true, "observability": {"torso_upright": 0.15, "person_px": 60.0}, "bbox": [610, 640, 633, 700], "audit": [{"at": "08:30", "actor": "engine", "action": "created", "detail": "person.down.no_motion"}, {"at": "11:40", "actor": "engine", "action": "escalated", "detail": "site_safety"}], "dismiss_reason": null}, {"event_id": "EV-000001", "rule_id": "fall.edge.proximity", "severity": "P2", "status": "escalated", "description": "person 0.4 m from an unprotected edge in zone z-l3-north-edge (edge_proximity)", "camera": "cam-01", "zone": "z-l3-north-edge", "basis": "standard", "confidence": 0.95, "ts_label": "01:40", "confirmed_in_s": 3.0, "duration_s": 159.8, "escalate_after_s": 300, "escalated": true, "observability": {"distance_m": 0.4, "sigma_m": 0.35, "person_px": 190.0}, "bbox": [430, 510, 502, 700], "audit": [{"at": "01:40", "actor": "engine", "action": "created", "detail": "fall.edge.proximity"}, {"at": "06:40", "actor": "engine", "action": "escalated", "detail": "site_safety"}], "dismiss_reason": null}, {"event_id": "EV-000002", "rule_id": "ppe.vest.absent_in_zone", "severity": "P2", "status": "escalated", "description": "vest not observed in zone z-l2-laydown (ppe_absent)", "camera": "cam-02", "zone": "z-l2-laydown", "basis": "site_policy", "confidence": 0.9, "ts_label": "02:00", "confirmed_in_s": 6.0, "duration_s": 139.8, "escalate_after_s": 300, "escalated": true, "observability": {"person_px": 205.0, "part_px": 90.2, "occlusion": 0.05, "blur": 180.0, "lux": 900.0}, "bbox": [520, 495, 598, 700], "audit": [{"at": "02:00", "actor": "engine", "action": "created", "detail": "ppe.vest.absent_in_zone"}, {"at": "07:00", "actor": "engine", "action": "escalated", "detail": "site_safety"}], "dismiss_reason": null}, {"event_id": "EV-000003", "rule_id": "ppe.helmet.absent_in_zone", "severity": "P2", "status": "escalated", "description": "helmet not observed in zone z-l3-north-edge (ppe_absent)", "camera": "cam-01", "zone": "z-l3-north-edge", "basis": "standard", "confidence": 0.91, "ts_label": "03:20", "confirmed_in_s": 4.0, "duration_s": 219.8, "escalate_after_s": 300, "escalated": true, "observability": {"person_px": 150.0, "part_px": 33.0, "occlusion": 0.05, "blur": 180.0, "lux": 900.0}, "bbox": [700, 550, 757, 700], "audit": [{"at": "03:20", "actor": "engine", "action": "created", "detail": "ppe.helmet.absent_in_zone"}, {"at": "08:20", "actor": "engine", "action": "escalated", "detail": "site_safety"}], "dismiss_reason": null}, {"event_id": "EV-000007", "rule_id": "system.coverage", "severity": "P2", "status": "open", "description": "Camera not delivering analysable frames -- site is not covered here", "camera": "cam-01", "zone": null, "basis": "system", "confidence": 1.0, "ts_label": "11:40", "confirmed_in_s": 0.0, "duration_s": 0.0, "escalate_after_s": 900.0, "escalated": false, "observability": {"notes": ["no_frames_for_78s"]}, "bbox": null, "audit": [{"at": "11:40", "actor": "engine", "action": "created", "detail": "system.coverage"}], "dismiss_reason": null}], "declined": [{"rule_id": "ppe.vest.absent_in_zone", "reason": "no_reading", "count": 1201, "cameras": "cam-02", "example": "no 'vest' reading for this track", "person_px": 45.0, "explanation": "No reading was produced for this attribute on this track."}, {"rule_id": "ppe.helmet.absent_in_zone", "reason": "occluded", "count": 901, "cameras": "cam-01, cam-02", "example": "45% > 35%", "person_px": 180.0, "explanation": "The person or the PPE region was covered \u2014 a rebar bundle, a stack, a passing vehicle. The system cannot see enough to make a claim in either direction."}, {"rule_id": "ppe.helmet.absent_in_zone", "reason": "too_small_person", "count": 800, "cameras": "cam-02", "example": "45px < 60px", "person_px": 45.0, "explanation": "The person was below the resolvable size for this camera and this attribute. Nobody can see a 20-pixel helmet; the right answer is 'unknown'."}, {"rule_id": "ppe.vest.absent_in_zone", "reason": "occluded", "count": 700, "cameras": "cam-02", "example": "45% > 40%", "person_px": 180.0, "explanation": "The person or the PPE region was covered \u2014 a rebar bundle, a stack, a passing vehicle. The system cannot see enough to make a claim in either direction."}, {"rule_id": "ppe.helmet.absent_in_zone", "reason": "truncated", "count": 401, "cameras": "cam-02", "example": "subject clipped by the frame edge", "person_px": 170.0, "explanation": "The subject was clipped by the frame edge, so part of the body is out of view."}, {"rule_id": "ppe.vest.absent_in_zone", "reason": "absent_low_confidence", "count": 300, "cameras": "cam-02", "example": "", "person_px": 220.0, "explanation": "The classifier leaned toward 'absent' but not strongly enough to accuse anyone."}, {"rule_id": "fall.edge.proximity", "reason": "within_error_band", "count": 200, "cameras": "cam-01", "example": "1.2m +-0.3m vs threshold 1.5m", "person_px": 190.0, "explanation": "The measured distance sits inside the calibration error band. Asserting either way would be a coin flip, so the system abstains."}], "coverage": [{"camera": "cam-01", "name": "Level 3 north -- leading edge", "grade": "A", "resolution": "2688x1520", "calibrated": true, "coverage": 0.938, "classifiable": 3050, "total": 3251, "by_reason": {"occluded": 201}}, {"camera": "cam-02", "name": "Level 2 -- laydown and access", "grade": "B", "resolution": "1920x1080", "calibrated": true, "coverage": 0.293, "classifiable": 1700, "total": 5802, "by_reason": {"occluded": 1400, "no_reading": 1201, "too_small_person": 800, "truncated": 401, "absent_low_confidence": 300}}, {"camera": "cam-03", "name": "Gate 2 -- pedestrian and plant interface", "grade": "C", "resolution": "1280x720", "calibrated": false, "coverage": 1.0, "classifiable": 300, "total": 300, "by_reason": {}}], "rules": [{"id": "person.down.no_motion", "version": 1, "severity": "P1", "kind": "person_down", "basis": "system", "zone_class": "work_at_height", "attribute": null, "persistence_s": 30.0, "cooldown_s": 900, "escalate_after_s": 120, "max_distance_m": null, "max_sigma_m": null, "enabled": true, "description": "Person not upright and not moving inside a work-at-height zone", "notes": "Emergency-response trigger, not a standard. 30 s of immobility is required because kneeling to tie rebar is the dominant false positive."}, {"id": "zone.exclusion.intrusion", "version": 1, "severity": "P1", "kind": "zone_intrusion", "basis": "site_policy", "zone_class": "exclusion", "attribute": null, "persistence_s": 1.0, "cooldown_s": 120, "escalate_after_s": 60, "max_distance_m": null, "max_sigma_m": null, "enabled": true, "description": "Person inside an active exclusion zone", "notes": "For crane swing radius the underlying requirement is 1926.1424; 1926.1425(b) permits hooking/unhooking inside the fall zone, so model permitted-task exceptions rather than accept the noise."}, {"id": "fall.edge.proximity", "version": 1, "severity": "P2", "kind": "edge_proximity", "basis": "standard", "zone_class": "leading_edge", "attribute": null, "persistence_s": 3.0, "cooldown_s": 600, "escalate_after_s": 300, "max_distance_m": 1.5, "max_sigma_m": 0.5, "enabled": true, "description": "Person working within 1.5 m of an unprotected edge", "notes": "1926.501(b)(1) requires protection at 6 ft or more above a lower level. Asserts only when the near bound of the error interval is inside the threshold; refuses to assert at all if the camera's calibration error exceeds max_sigma_m."}, {"id": "fall.harness.not_worn", "version": 1, "severity": "P2", "kind": "ppe_absent", "basis": "standard", "zone_class": "work_at_height", "attribute": "harness", "persistence_s": 6.0, "cooldown_s": 300.0, "escalate_after_s": 300.0, "max_distance_m": null, "max_sigma_m": null, "enabled": false, "description": "Fall-arrest harness not observed", "notes": "Phase 2, feasibility grade C: often worn under a jacket, thin dark webbing at distance, and the condition that matters is attached-to-anchor. Must not be promised before measuring on the customer's own footage."}, {"id": "ppe.helmet.absent_in_zone", "version": 1, "severity": "P2", "kind": "ppe_absent", "basis": "standard", "zone_class": "head_protection_required", "attribute": "helmet", "persistence_s": 4.0, "cooldown_s": 600, "escalate_after_s": 300, "max_distance_m": null, "max_sigma_m": null, "enabled": true, "description": "Head protection not observed in a zone that requires it", "notes": "1926.100(a) requires head protection where head injury from falling objects is possible; zone-scoped because the requirement is hazard-dependent."}, {"id": "ppe.vest.absent_in_zone", "version": 1, "severity": "P2", "kind": "ppe_absent", "basis": "site_policy", "zone_class": "high_vis_required", "attribute": "vest", "persistence_s": 6.0, "cooldown_s": 900, "escalate_after_s": 300, "max_distance_m": null, "max_sigma_m": null, "enabled": true, "description": "High-visibility garment not observed in a zone where site policy requires it", "notes": "No general federal high-vis requirement exists; 1926.98 is reserved. The alert must cite site policy, never an OSHA violation."}], "findings": [{"level": "info", "subject": "cam-03", "message": "no usable homography: metric rules (edge proximity) will return UNKNOWN on this camera"}]};</script>
+<script>
+const DATA = window.__DATA__;
+const REASONS = ["false_positive_occlusion","false_positive_lighting","false_positive_zone_polygon",
+                 "false_positive_model","legitimate_exception","already_corrected","duplicate","other"];
+
+function esc(s) {
+  return String(s == null ? "" : s).replace(/[&<>"']/g, c => (
+    {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+}
+
+function viewSvg(ev) {
+  // A schematic evidence frame: zone band, subject box, calibration grid. Deliberately not a
+  // photo -- this demo ships no footage.
+  const bb = ev.bbox;
+  let box = "";
+  if (bb) {
+    const x = 40 + (bb[0] % 260), y = 40 + (bb[1] % 60);
+    const w = Math.max(14, Math.min(60, (bb[2]-bb[0]) / 3));
+    const h = Math.max(20, Math.min(110, (bb[3]-bb[1]) / 3));
+    box = `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="none" stroke="#7ee787" stroke-width="1.5"/>
+           <text x="${x}" y="${y-4}" fill="#7ee787" font-size="8">${esc(ev.rule_id.split('.').pop())}</text>`;
+  }
+  return `<svg class="view" viewBox="0 0 320 180" role="img" aria-label="schematic evidence frame">
+    <defs><pattern id="g" width="20" height="20" patternUnits="userSpaceOnUse">
+      <path d="M20 0H0V20" fill="none" stroke="#182029" stroke-width="1"/></pattern></defs>
+    <rect width="320" height="180" fill="url(#g)"/>
+    <polygon points="20,60 300,40 300,170 20,170" fill="#58a6ff" opacity="0.07"
+             stroke="#58a6ff" stroke-width="1" stroke-dasharray="4 3"/>
+    <text x="24" y="56" fill="#58a6ff" font-size="8">${esc(ev.zone || "no zone")}</text>
+    ${box}
+    <text x="24" y="170" fill="#5d6b7a" font-size="8">${esc(ev.camera)}  ·  t+${esc(ev.ts_label)}</text>
+  </svg>`;
+}
+
+function obsList(ev) {
+  const o = ev.observability || {};
+  const bits = Object.entries(o).map(([k, v]) => `${esc(k)}=<b>${esc(v)}</b>`).join("  ");
+  return bits ? `<div class="meta" style="grid-template-columns:1fr"><span>${bits}</span></div>` : "";
+}
+
+function renderEvent(ev) {
+  const done = ev.status === "closed" || ev.status === "dismissed";
+  const cls = ev.rule_id.startsWith("system.") ? "sys" : ev.severity.toLowerCase();
+  const audit = ev.audit.map(a =>
+    `<div>${esc(a.at)} · <b>${esc(a.action)}</b> · ${esc(a.actor)}${a.detail ? " — " + esc(a.detail) : ""}</div>`
+  ).join("");
+  const actions = done ? "" : `
+    <div class="actions">
+      <button class="primary" data-act="ack" data-id="${esc(ev.event_id)}">Acknowledge</button>
+      <button data-act="action" data-id="${esc(ev.event_id)}">Record corrective action</button>
+      <button data-act="close" data-id="${esc(ev.event_id)}">Close</button>
+      <select data-role="reason" data-id="${esc(ev.event_id)}">
+        <option value="">Dismiss reason…</option>
+        ${REASONS.map(r => `<option value="${r}">${r.replace(/_/g," ")}</option>`).join("")}
+      </select>
+      <button class="danger" data-act="dismiss" data-id="${esc(ev.event_id)}">Dismiss</button>
+    </div>`;
+  return `<div class="card ${cls} ${done ? "done" : ""}">
+    <div class="row">
+      <span class="pill ${cls}">${esc(ev.rule_id.startsWith("system.") ? "SYSTEM" : ev.severity)}</span>
+      <strong>${esc(ev.description)}</strong>
+      <span class="pill status">${esc(ev.status)}</span>
+      ${ev.escalated ? '<span class="pill p1">escalated</span>' : ''}
+      <span class="pill basis ${esc(ev.basis)}">${esc(ev.basis.replace("_"," "))}</span>
+    </div>
+    <div class="evidence">
+      ${viewSvg(ev)}
+      <div style="flex:1">
+        <div class="meta">
+          <span>camera <b>${esc(ev.camera)}</b></span>
+          <span>zone <b>${esc(ev.zone || "—")}</b></span>
+          <span>confidence <b>${esc(ev.confidence)}</b></span>
+          <span>confirmed in <b>${esc(ev.confirmed_in_s)}s</b></span>
+          <span>duration <b>${esc(ev.duration_s)}s</b></span>
+          <span>rule <b>${esc(ev.rule_id)}</b></span>
+        </div>
+        ${obsList(ev)}
+      </div>
+    </div>
+    ${actions}
+    <div class="audit">${audit}</div>
+  </div>`;
+}
+
+function renderDeclined(items) {
+  if (!items.length) return `<div class="empty">Nothing was declined in this scenario.</div>`;
+  const rows = items.map(d => `<tr>
+      <td><code>${esc(d.rule_id)}</code></td>
+      <td><b>${esc(d.reason.replace(/_/g," "))}</b><div class="note">${esc(d.explanation)}</div></td>
+      <td style="white-space:nowrap">${esc(d.count)}</td>
+      <td class="muted">${esc(d.cameras)}</td>
+    </tr>`).join("");
+  return `<table><thead><tr><th>Rule</th><th>Why it declined</th><th>Frames</th><th>Cameras</th></tr></thead>
+    <tbody>${rows}</tbody></table>`;
+}
+
+function renderCoverage(items) {
+  return items.map(c => {
+    const pct = c.coverage == null ? 0 : Math.round(c.coverage * 100);
+    const fail = c.coverage != null && c.coverage < 0.6;
+    const reasons = Object.entries(c.by_reason).slice(0,3)
+      .map(([r,n]) => `${r.replace(/_/g," ")} ×${n}`).join(", ");
+    return `<div class="card">
+      <div class="row"><strong>${esc(c.camera)}</strong>
+        <span class="muted">${esc(c.name)}</span>
+        <span class="pill basis">grade ${esc(c.grade)}</span>
+        <span class="pill basis">${c.calibrated ? "calibrated" : "no homography"}</span>
+        <span style="margin-left:auto">${pct}% classifiable</span>
+      </div>
+      <div class="bar ${fail ? "fail" : ""}"><span style="width:${pct}%"></span><i class="gate"></i></div>
+      <div class="note">${esc(c.classifiable)} of ${esc(c.total)} assessments could be decided.
+        ${fail ? "<b>Below the 60% gate — this camera is not adequate for its job.</b>" : ""}
+        ${reasons ? "<br>unknown: " + esc(reasons) : ""}</div>
+    </div>`;
+  }).join("");
+}
+
+function renderRules(rules) {
+  const rows = rules.map(r => `<tr>
+    <td><code>${esc(r.id)}</code><div class="note">${esc(r.notes)}</div></td>
+    <td>${r.enabled ? `<span class="pill ${r.severity.toLowerCase()}">${esc(r.severity)}</span>`
+                    : `<span class="pill basis">disabled</span>`}</td>
+    <td>${esc(r.basis.replace("_"," "))}</td>
+    <td class="muted">${esc(r.zone_class || "—")}</td>
+    <td class="muted">${esc(r.persistence_s)}s</td>
+  </tr>`).join("");
+  return `<table><thead><tr><th>Rule</th><th>Sev</th><th>Basis</th><th>Zone class</th><th>Confirm</th></tr></thead>
+    <tbody>${rows}</tbody></table>`;
+}
+
+function renderFindings(findings) {
+  if (!findings.length) return `<div class="empty">Configuration audit: no findings.</div>`;
+  return `<table><thead><tr><th>Level</th><th>Subject</th><th>Finding</th></tr></thead><tbody>
+    ${findings.map(f => `<tr><td><span class="pill ${f.level === "error" ? "p1" : f.level === "warning" ? "p2" : "basis"}">${esc(f.level)}</span></td>
+      <td><code>${esc(f.subject)}</code></td><td class="muted">${esc(f.message)}</td></tr>`).join("")}
+  </tbody></table>`;
+}
+
+function render() {
+  const d = DATA;
+  document.getElementById("site-name").textContent = d.site.name;
+  document.getElementById("site-sub").textContent =
+    `${d.scenario.name} · ${d.scenario.duration_label} of simulated time · ${d.scenario.camera_count} cameras · ${d.scenario.frames.toLocaleString()} analysis ticks`;
+  document.getElementById("scenario-desc").textContent = d.scenario.description;
+
+  document.getElementById("kpis").innerHTML = [
+    ["Open alerts", d.kpis.alerts],
+    ["P1 · immediate danger", d.kpis.p1],
+    ["Escalated (nobody acknowledged)", d.kpis.escalated],
+    ["Observations declined", d.kpis.declined.toLocaleString()],
+    ["Mean confirmation", d.kpis.mean_confirm_s + "s"],
+    ["Worst camera coverage", d.kpis.coverage_min == null ? "n/a" : Math.round(d.kpis.coverage_min * 100) + "%"],
+  ].map(([l, v]) => `<div class="kpi"><div class="v">${esc(v)}</div><div class="l">${esc(l)}</div></div>`).join("");
+
+  document.getElementById("events").innerHTML =
+    d.events.length ? d.events.map(renderEvent).join("") : `<div class="empty">No alerts. That is the correct output for this scenario.</div>`;
+  document.getElementById("declined").innerHTML = renderDeclined(d.declined);
+  document.getElementById("coverage").innerHTML = renderCoverage(d.coverage);
+  document.getElementById("rules").innerHTML = renderRules(d.rules);
+  document.getElementById("findings").innerHTML = renderFindings(d.findings);
+}
+
+document.addEventListener("click", (e) => {
+  const btn = e.target.closest("button[data-act]");
+  if (!btn) return;
+  const id = btn.dataset.id;
+  const act = btn.dataset.act;
+  const ev = DATA.events.find(x => x.event_id === id);
+  if (!ev) return;
+  if (ev.status === "closed" || ev.status === "dismissed") return;
+  const now = "now";
+  if (act === "ack") { ev.status = "acknowledged"; ev.audit.push({at: now, actor: "you", action: "acknowledged", detail: ""}); }
+  if (act === "action") { ev.status = "actioned"; ev.audit.push({at: now, actor: "you", action: "action_taken", detail: "corrective action recorded"}); }
+  if (act === "close") { ev.status = "closed"; ev.audit.push({at: now, actor: "you", action: "closed", detail: ""}); }
+  if (act === "dismiss") {
+    const sel = document.querySelector(`select[data-role="reason"][data-id="${CSS.escape ? CSS.escape(id) : id}"]`);
+    if (!sel || !sel.value) { alert("A dismissal needs a reason code — that code is the training signal."); return; }
+    ev.status = "dismissed"; ev.dismiss_reason = sel.value;
+    ev.audit.push({at: now, actor: "you", action: "dismissed", detail: sel.value});
+  }
+  render();
+});
+
+render();
+</script>
+</body>
+</html>

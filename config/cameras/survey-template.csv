@@ -1,0 +1,5 @@
+camera_id,name,resolution,fps,mounting_height_m,hfov_deg,distance_to_zone_m,sigma_m,homography,notes
+cam-01,Level 3 north edge,1920x1080,15,4.0,60,20,,no,existing bullet re-aimed during fit-out
+cam-02,Gate / laydown,2560x1440,20,5.5,48,12,0.3,yes,calibrated from site plan; 4 control points
+cam-03,Level 2 scaffold,1280x720,15,3.0,70,26,,no,inherited dome; suspect lens contamination
+cam-04,Laydown far corner,3840x2160,15,8.0,55,40,,no,4K PTZ; covers the whole yard but at range
