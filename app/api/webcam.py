@@ -1,4 +1,10 @@
-"""Live, person-only webcam testing over a request/response WebSocket."""
+"""Live, person-only webcam testing over a request/response WebSocket.
+
+Phase 0 Foundation: each WebSocket connection creates a ProcessingSession
+record in the database, establishing camera/session boundaries from the
+very first release.  Track IDs and incidents will be scoped to
+(camera_id, session_id) pairs in later phases.
+"""
 
 from __future__ import annotations
 
@@ -19,8 +25,15 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
 
 from app.config import settings
+from app.database import get_session
 from app.models.detector import BaseDetector
 from app.models.yolo import create_person_detector
+from app.services.database import (
+    create_processing_session,
+    end_processing_session,
+    ensure_default_camera,
+    get_active_session_for_camera,
+)
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -62,15 +75,45 @@ def detect_people(detector: BaseDetector, encoded: str) -> dict[str, Any]:
     }
 
 
+def _ensure_camera_and_session() -> str:
+    """Ensure the default camera exists and create a new processing session.
+
+    Returns the new session ID.  Runs synchronously; call via run_in_executor.
+    """
+    with get_session() as db_session:
+        camera = ensure_default_camera(db_session)
+        # End any previously active session for this camera (reconnect boundary).
+        active = get_active_session_for_camera(db_session, camera.id)
+        if active is not None:
+            end_processing_session(db_session, active.id)
+        new_session = create_processing_session(
+            db_session, camera.id, reconnect_reason="new_connection"
+        )
+        return new_session.id
+
+
+def _end_session(session_id: str | None) -> None:
+    """End a processing session.  Runs synchronously; call via run_in_executor."""
+    if session_id is None:
+        return
+    with get_session() as db_session:
+        end_processing_session(db_session, session_id)
+
+
 @router.websocket("/ws/people")
 async def webcam_people(websocket: WebSocket) -> None:
-    """Process one frame at a time using a separate detector per connection."""
+    """Process one frame at a time using a separate detector per connection.
+
+    A ProcessingSession is created on connect and ended on disconnect,
+    establishing camera/session boundaries required by the product brief.
+    """
     await websocket.accept()
     # Import lazily to reuse the existing bounded detection thread pool.
     from app.api.routes import _detection_executor
 
     detector = None
     authenticated = settings.demo_mode
+    session_id: str | None = None
     try:
         while True:
             raw = await websocket.receive_text()
@@ -92,6 +135,10 @@ async def webcam_people(websocket: WebSocket) -> None:
                         await websocket.close(code=1008, reason="Invalid or missing API key")
                         return
                     authenticated = True
+                    # Create the processing session once authenticated.
+                    session_id = await asyncio.get_running_loop().run_in_executor(
+                        _detection_executor, _ensure_camera_and_session
+                    )
                 encoded = message.get("frame")
                 if not isinstance(encoded, str) or not encoded:
                     await websocket.send_json({"error": "Missing image frame"})
@@ -101,6 +148,7 @@ async def webcam_people(websocket: WebSocket) -> None:
                 result = await asyncio.get_running_loop().run_in_executor(
                     _detection_executor, detect_people, detector, encoded
                 )
+                result["session_id"] = session_id
                 await websocket.send_json(result)
             except (ValueError, cv2.error) as exc:
                 await websocket.send_json({"error": str(exc)})
@@ -109,10 +157,16 @@ async def webcam_people(websocket: WebSocket) -> None:
                 await websocket.send_json(
                     {
                         "error": "Detector unavailable. Check server logs, install "
-                        "requirements-yolo.txt and download the model before starting."
+                        "ultralytics and download the YOLO model before starting, "
+                        "or set DETECTOR_BACKEND=hog."
                     }
                 )
                 await websocket.close(code=1011, reason="Detector unavailable")
                 return
     except WebSocketDisconnect:
-        return
+        pass
+    finally:
+        if session_id is not None:
+            await asyncio.get_running_loop().run_in_executor(
+                _detection_executor, _end_session, session_id
+            )

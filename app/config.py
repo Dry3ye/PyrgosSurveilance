@@ -26,6 +26,7 @@ class Settings(BaseSettings):
     cache_max_size: int = 1000  # max entries in frame-result cache
     api_key: str = ""  # required for production (DEMO_MODE=false)
     rate_limit_per_minute: int = 60  # requests per minute per client IP
+    database_url: str = "sqlite:///./obsidiansurveilance.db"  # persistent configuration store
 
     class Config:
         env_file = ".env"

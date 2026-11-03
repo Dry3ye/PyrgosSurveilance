@@ -39,6 +39,7 @@
   <video id="video" autoplay playsinline muted></video>
   <div class="stats">
     <div class="stat">People in frame: <strong id="count">0</strong></div>
+    <div class="stat">Session: <strong id="session">—</strong></div>
     <div class="stat">Backend: <strong id="backend">—</strong></div>
     <div class="stat">Detection: <strong id="latency">—</strong></div>
     <div class="stat">Analysed frames/sec: <strong id="fps">—</strong></div>
@@ -157,6 +158,7 @@ async function start() {
           context.fillText('Person', x1, Math.max(20, y1 - 8));
         });
         document.querySelector('#count').textContent = result.person_count;
+        document.querySelector('#session').textContent = result.session_id || '—';
         document.querySelector('#backend').textContent = result.backend === 'yolo' ? 'YOLO' : 'OpenCV HOG';
         document.querySelector('#latency').textContent = `${result.processing_ms} ms`;
         const now = performance.now();
