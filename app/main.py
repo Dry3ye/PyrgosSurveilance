@@ -1,13 +1,34 @@
-"""ObsidianSurveilance application entry point."""
+"""ObsidianSurveilance application entry point.
 
-from fastapi import FastAPI
+Configures structured logging, global exception handling, and API routing.
+"""
+
+from __future__ import annotations
+
+from contextlib import asynccontextmanager
+from typing import Any
+
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
-from fastapi.templating import Jinja2Templates
 
 from app.api.routes import router
 from app.config import settings
+from app.logging import get_logger, setup_logging
 
-app = FastAPI(title=settings.app_name, version="0.1.0")
+logger = get_logger("obsidiansurveilance")
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):  # noqa: ARG001
+    """Application lifespan: configure logging on startup."""
+    setup_logging(level="DEBUG" if settings.debug else "INFO")
+    logger.info("service_starting", extra={"service": settings.app_name, "demo_mode": settings.demo_mode})
+    yield
+    logger.info("service_stopping", extra={"service": settings.app_name})
+
+
+app = FastAPI(title=settings.app_name, version="0.1.0", lifespan=lifespan)
 
 app.include_router(router)
 
@@ -19,8 +40,40 @@ except RuntimeError:
     pass
 
 
+@app.exception_handler(HTTPException)
+async def http_exception_handler(request: Request, exc: HTTPException) -> JSONResponse:
+    """Return structured JSON for HTTP exceptions instead of plain text."""
+    logger.warning(
+        "http_exception",
+        extra={
+            "status_code": exc.status_code,
+            "detail": exc.detail,
+            "path": request.url.path,
+            "method": request.method,
+        },
+    )
+    return JSONResponse(status_code=exc.status_code, content={"error": exc.detail})
+
+
+@app.exception_handler(Exception)
+async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
+    """Return structured JSON for unhandled exceptions and log the traceback."""
+    logger.exception(
+        "unhandled_exception",
+        extra={
+            "path": request.url.path,
+            "method": request.method,
+            "exception_type": type(exc).__name__,
+        },
+    )
+    return JSONResponse(
+        status_code=500,
+        content={"error": "internal_server_error", "message": "An unexpected error occurred"},
+    )
+
+
 @app.get("/health", tags=["health"])
-def health():
+def health() -> dict[str, Any]:
     return {"status": "ok", "service": settings.app_name}
 
 

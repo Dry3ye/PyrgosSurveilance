@@ -25,6 +25,14 @@ class Zone:
     severity: str = "high"
     active: bool = True
 
+    def __post_init__(self) -> None:
+        """Validate zone polygon after dataclass initialization."""
+        if len(self.polygon) < 3:
+            raise ValueError("Zone polygon needs at least 3 points")
+        for x, y in self.polygon:
+            if x < 0 or y < 0:
+                raise ValueError("Polygon coordinates must be non-negative")
+
     def contains(self, point: Point) -> bool:
         """Return True if ``point`` lies inside the polygon."""
         if not self.active or len(self.polygon) < 3:

@@ -20,6 +20,7 @@ import cv2
 import numpy as np
 from fastapi import APIRouter, File, HTTPException, UploadFile, status
 from pydantic import BaseModel, Field
+from starlette.concurrency import run_in_threadpool
 
 from app.config import settings
 from app.models.zones import Zone
@@ -98,7 +99,9 @@ async def process_frame(file: UploadFile = File(...)):
     if frame is None:
         raise HTTPException(status_code=400, detail="Unable to decode image")
 
-    result = pipeline.process_frame(frame)
+    # CPU-bound detection runs in a thread pool so the async event loop
+    # stays responsive under concurrent load.
+    result = await run_in_threadpool(pipeline.process_frame, frame)
 
     # Persist any violations as alerts.
     for violation in result.ppe_violations + result.zone_violations:
@@ -127,13 +130,16 @@ def list_zones():
 
 @router.post("/zones", response_model=dict, tags=["zones"], status_code=status.HTTP_201_CREATED)
 def add_zone(zone: ZoneIn):
-    zone_obj = Zone(
-        zone_id=zone.zone_id,
-        name=zone.name,
-        polygon=[tuple(p) for p in zone.polygon],
-        severity=zone.severity,
-        active=zone.active,
-    )
+    try:
+        zone_obj = Zone(
+            zone_id=zone.zone_id,
+            name=zone.name,
+            polygon=[tuple(p) for p in zone.polygon],
+            severity=zone.severity,
+            active=zone.active,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
     pipeline.add_zone(zone_obj)
     return zone_obj.to_dict()
 
