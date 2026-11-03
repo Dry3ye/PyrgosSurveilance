@@ -92,6 +92,8 @@ async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONR
 _PUBLIC_PATHS = {
     "/",
     "/health",
+    "/webcam",
+    "/ws/process",
     "/docs",
     "/docs/oauth2-redirect",
     "/redoc",
