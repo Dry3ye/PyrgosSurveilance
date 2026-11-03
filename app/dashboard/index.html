@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ObsidianSurveilance — Construction Safety Monitor</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background: #f3f4f6; color: #111827; }
+  header { background: #1f2937; color: #fff; padding: 1rem 1.5rem; display: flex; justify-content: space-between; align-items: center; }
+  header h1 { font-size: 1.25rem; letter-spacing: 0.05em; }
+  header .tag { background: #ef4444; color: #fff; font-size: 0.75rem; padding: 0.15rem 0.5rem; border-radius: 999px; text-transform: uppercase; letter-spacing: 0.05em; }
+  .wrap { max-width: 1200px; margin: 0 auto; padding: 1.5rem; display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; }
+  @media (max-width: 900px) { .wrap { grid-template-columns: 1fr; } }
+  .card { background: #fff; border-radius: 0.5rem; box-shadow: 0 1px 3px rgba(0,0,0,0.1); padding: 1rem; }
+  .card h2 { font-size: 1rem; margin-bottom: 0.75rem; color: #374151; text-transform: uppercase; letter-spacing: 0.05em; }
+  .feed { width: 100%; aspect-ratio: 16/9; background: #111827; border-radius: 0.375rem; display: grid; place-items: center; color: #9ca3af; font-size: 0.9rem; }
+  .alerts { max-height: 60vh; overflow-y: auto; }
+  .alert { border-bottom: 1px solid #e5e7eb; padding: 0.6rem 0; font-size: 0.9rem; display: flex; gap: 0.75rem; align-items: flex-start; }
+  .alert:last-child { border-bottom: none; }
+  .badge { display: inline-block; font-size: 0.7rem; font-weight: 700; text-transform: uppercase; padding: 0.1rem 0.45rem; border-radius: 999px; margin-right: 0.4rem; }
+  .badge.high { background: #fee2e2; color: #991b1b; }
+  .badge.medium { background: #fef3c7; color: #92400e; }
+  .severity { margin-left: auto; font-weight: 700; font-size: 0.8rem; }
+  .empty { color: #6b7280; font-style: italic; text-align: center; padding: 1rem; }
+  .row { display: flex; gap: 0.5rem; margin-bottom: 0.5rem; flex-wrap: wrap; }
+  input, select { padding: 0.4rem 0.6rem; border: 1px solid #d1d5db; border-radius: 0.375rem; font-size: 0.9rem; }
+  button { background: #1f2937; color: #fff; border: none; padding: 0.45rem 0.9rem; border-radius: 0.375rem; font-size: 0.9rem; cursor: pointer; }
+  button:hover { background: #374151; }
+  button.secondary { background: #e5e7eb; color: #111827; }
+  button.secondary:hover { background: #d1d5db; }
+  .meta { font-size: 0.8rem; color: #6b7280; margin-top: 0.25rem; }
+</style>
+</head>
+<body>
+<header>
+  <h1>ObsidianSurveilance <span class="tag">demo mode</span></h1>
+  <div>Construction safety monitoring · danger zones · PPE violations</div>
+</header>
+<div class="wrap">
+  <div class="card" style="grid-column: 1 / -1;">
+    <h2>Live site feed</h2>
+    <div class="feed">Frame upload via POST /process · Dashboard preview</div>
+    <div class="row" style="margin-top:0.75rem;">
+      <input type="file" id="fileInput" accept="image/*">
+      <button id="uploadBtn">Upload &amp; analyse</button>
+      <button class="secondary" id="refreshBtn">Refresh alerts</button>
+    </div>
+    <div id="processResult" class="meta" style="margin-top:0.5rem;"></div>
+  </div>
+
+  <div class="card">
+    <h2>Recent violations</h2>
+    <div id="alertsList" class="alerts"><div class="empty">Loading alerts…</div></div>
+  </div>
+
+  <div class="card">
+    <h2>Danger zones</h2>
+    <div id="zonesList" class="alerts"><div class="empty">Loading zones…</div></div>
+    <div class="row" style="margin-top:0.75rem;">
+      <input id="zId" placeholder="zone id" style="flex:1;">
+      <input id="zName" placeholder="zone name" style="flex:1;">
+      <select id="zSev"><option>high</option><option>medium</option><option>low</option></select>
+      <button id="addZoneBtn">Add zone</button>
+    </div>
+    <p class="meta" style="margin-top:0.4rem;">Zone polygons are configured via POST /zones (JSON). This UI lists them.</p>
+  </div>
+</div>
+
+<script>
+const API = "/";
+
+async function loadAlerts() {
+  const res = await fetch(API + "alerts?limit=50");
+  const data = await res.json();
+  const el = document.getElementById("alertsList");
+  el.innerHTML = "";
+  if (!data.length) { el.innerHTML = '<div class="empty">No violations yet.</div>'; return; }
+  for (const a of data) {
+    const badge = `<span class="badge ${a.severity || 'medium'}">${a.type.replace('_',' ')}</span>`;
+    const sev = `<span class="severity">${a.severity || '—'}</span>`;
+    let detail = "";
+    if (a.missing_ppe) detail = `Person missing: ${a.missing_ppe.join(", ")}`;
+    else if (a.zone_name) detail = `Person inside danger zone "${a.zone_name}"`;
+    el.insertAdjacentHTML("beforeend",
+      `<div class="alert">${badge}${sev}<div>${detail}</div></div>`
+    );
+  }
+}
+
+async function loadZones() {
+  const res = await fetch(API + "zones");
+  const data = await res.json();
+  const el = document.getElementById("zonesList");
+  el.innerHTML = "";
+  if (!data.length) { el.innerHTML = '<div class="empty">No danger zones configured.</div>'; return; }
+  for (const z of data) {
+    el.insertAdjacentHTML("beforeend",
+      `<div class="alert"><span class="badge high">zone</span><div><b>${z.name}</b> (${z.zone_id}) · ${z.severity} · ${z.active ? "active" : "inactive"}</div></div>`
+    );
+  }
+}
+
+document.getElementById("uploadBtn").addEventListener("click", async () => {
+  const file = document.getElementById("fileInput").files[0];
+  if (!file) return alert("Select an image first");
+  const fd = new FormData();
+  fd.append("file", file);
+  const res = await fetch(API + "process", { method: "POST", body: fd });
+  const data = await res.json();
+  document.getElementById("processResult").textContent =
+    `Analysed ${data.frame_id}: ${data.detections.length} detections, ` +
+    `${data.ppe_violations.length} PPE violations, ${data.zone_violations.length} zone violations ` +
+    `(${data.processing_ms} ms)`;
+  loadAlerts();
+});
+
+document.getElementById("refreshBtn").addEventListener("click", loadAlerts);
+document.getElementById("addZoneBtn").addEventListener("click", async () => {
+  const id = document.getElementById("zId").value;
+  const name = document.getElementById("zName").value;
+  const sev = document.getElementById("zSev").value;
+  if (!id || !name) return alert("Zone id and name required");
+  // Default polygon covers the centre of a typical frame.
+  const polygon = [[200,200],[600,200],[600,600],[200,600]];
+  await fetch(API + "zones", {
+    method: "POST",
+    headers: {"Content-Type":"application/json"},
+    body: JSON.stringify({ zone_id: id, name, polygon, severity: sev, active: true }),
+  });
+  document.getElementById("zId").value = "";
+  document.getElementById("zName").value = "";
+  loadZones();
+});
+
+loadAlerts();
+loadZones();
+</script>
+</body>
+</html>
