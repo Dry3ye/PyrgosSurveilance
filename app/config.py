@@ -1,5 +1,8 @@
 """Application configuration for ObsidianSurveilance."""
 
+from __future__ import annotations
+
+from pydantic import model_validator
 from pydantic_settings import BaseSettings
 
 
@@ -11,10 +14,29 @@ class Settings(BaseSettings):
     max_cameras: int = 16
     host: str = "0.0.0.0"  # noqa: S104 — intentional: service binds to all interfaces for site camera access
     port: int = 8000
+    secret_key: str = ""
 
     class Config:
         env_file = ".env"
         env_file_encoding = "utf-8"
+
+    @model_validator(mode="after")
+    def validate_production_settings(self) -> "Settings":
+        """Ensure required settings are present when not in demo mode."""
+        if not self.demo_mode and not self.secret_key:
+            raise ValueError(  # noqa: TRY003 — validation message for configuration error
+                "SECRET_KEY is required when demo_mode=false. "
+                "Set SECRET_KEY in .env or environment for production deployments."
+            )
+        if not 0.0 < self.detection_confidence <= 1.0:
+            raise ValueError(  # noqa: TRY003 — validation message for configuration error
+                "DETECTION_CONFIDENCE must be between 0 and 1"
+            )
+        if self.max_cameras < 1:
+            raise ValueError(  # noqa: TRY003 — validation message for configuration error
+                "MAX_CAMERAS must be at least 1"
+            )
+        return self
 
 
 settings = Settings()
