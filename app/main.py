@@ -16,17 +16,26 @@ from fastapi.staticfiles import StaticFiles
 from app.api.routes import router
 from app.config import settings
 from app.logging import get_logger, setup_logging
+from app.repositories.memory import (
+    InMemoryAlertRepository,
+    InMemoryCameraRepository,
+    InMemoryPipelineProvider,
+)
 
 logger = get_logger("obsidiansurveilance")
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-    """Application lifespan: configure logging on startup."""
+    """Application lifespan: configure logging and initialize demo state repositories."""
     setup_logging(level="DEBUG" if settings.debug else "INFO")
     logger.info(
         "service_starting", extra={"service": settings.app_name, "demo_mode": settings.demo_mode}
     )
+    # Initialize thread-safe demo repositories on app state.
+    app.state.alert_repo = InMemoryAlertRepository()
+    app.state.camera_repo = InMemoryCameraRepository()
+    app.state.pipeline = InMemoryPipelineProvider()
     yield
     logger.info("service_stopping", extra={"service": settings.app_name})
 

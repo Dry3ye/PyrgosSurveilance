@@ -41,7 +41,11 @@ class FrameResult:
 
 
 class Pipeline:
-    """End-to-end safety-monitoring pipeline."""
+    """End-to-end safety-monitoring pipeline.
+
+    Each processing step is a separate method so the pipeline can be
+    tested, extended, or replaced step by step.
+    """
 
     def __init__(
         self,
@@ -55,51 +59,37 @@ class Pipeline:
         self.monitor = monitor or ZoneMonitor()
         self._frame_counter = 0
 
+    # ------------------------------------------------------------------
+    # Zone management
+    # ------------------------------------------------------------------
     def add_zone(self, zone: Zone) -> None:
+        """Register a danger zone."""
         self.monitor.add_zone(zone)
 
     def remove_zone(self, zone_id: str) -> bool:
+        """Remove a danger zone by id.  Returns False if not found."""
         return self.monitor.remove_zone(zone_id)
 
     def list_zones(self) -> List[Dict[str, Any]]:
+        """Return all registered zones as dicts."""
         return [z.to_dict() for z in self.monitor.zones]
 
-    def process_frame(
-        self,
-        frame: np.ndarray[Any, Any],
-        frame_id: Optional[str] = None,
-    ) -> FrameResult:
-        """Run detection + PPE + zone checks on one BGR frame."""
+    # ------------------------------------------------------------------
+    # Individual processing steps (SRP)
+    # ------------------------------------------------------------------
+    def detect(self, frame: np.ndarray[Any, Any]) -> List[Detection]:
+        """Run object detection on a single BGR frame.
 
-        start = time.perf_counter()
-        self._frame_counter += 1
-        if frame_id is None:
-            frame_id = f"frame_{self._frame_counter:06d}"
+        Returns raw detections (persons and any PPE items the detector
+        surfaces).  Does not perform PPE or zone reasoning.
+        """
+        return self.engine.detect(frame)
 
-        detections = self.engine.detect(frame)
-        detection_dicts = [d.to_dict() for d in detections]
-
-        # PPE violations: persons missing mandatory PPE (demo heuristic).
-        ppe_violations = self._evaluate_ppe(detections)
-
-        # Zone violations: persons inside active danger zones.
-        zone_violations = self.monitor.evaluate(detections)
-
-        elapsed = (time.perf_counter() - start) * 1000.0
-        return FrameResult(
-            frame_id=frame_id,
-            timestamp=time.time(),
-            detections=detection_dicts,
-            ppe_violations=ppe_violations,
-            zone_violations=zone_violations,
-            processing_ms=elapsed,
-        )
-
-    def _evaluate_ppe(self, detections: List[Detection]) -> List[Dict[str, Any]]:
+    def evaluate_ppe(self, detections: List[Detection]) -> List[Dict[str, Any]]:
         """Flag persons missing required PPE (demo heuristic).
 
-        In production this should be driven by a trained PPE model's output
-        rather than the heuristic used here.
+        In production this should be driven by a trained PPE model's
+        output rather than the heuristic used here.
         """
         persons = [d for d in detections if d.label == "person"]
         hats = [d for d in detections if d.label == "hard_hat"]
@@ -107,9 +97,8 @@ class Pipeline:
 
         violations: List[Dict[str, Any]] = []
         for person in persons:
-            px1, py1, px2, py2 = person.bbox
-            # A PPE item "belongs" to a person if its centre falls inside the
-            # person's bounding box.
+            # A PPE item "belongs" to a person if its centre falls inside
+            # the person's bounding box.
             has_hat = any(self._inside(d.center, person.bbox) for d in hats)
             has_vest = any(self._inside(d.center, person.bbox) for d in vests)
 
@@ -131,6 +120,49 @@ class Pipeline:
                     }
                 )
         return violations
+
+    def evaluate_zones(self, detections: List[Detection]) -> List[Dict[str, Any]]:
+        """Flag persons inside active danger zones.
+
+        Returns one violation record per (person, zone) pair where the
+        person's centroid lies inside the zone polygon.
+        """
+        return self.monitor.evaluate(detections)
+
+    # ------------------------------------------------------------------
+    # Orchestration
+    # ------------------------------------------------------------------
+    def process_frame(
+        self,
+        frame: np.ndarray[Any, Any],
+        frame_id: Optional[str] = None,
+    ) -> FrameResult:
+        """Run detection + PPE + zone checks on one BGR frame.
+
+        This is the orchestration entry point.  It delegates to
+        :meth:`detect`, :meth:`evaluate_ppe`, and :meth:`evaluate_zones`
+        and assembles a :class:`FrameResult`.
+        """
+        start = time.perf_counter()
+        self._frame_counter += 1
+        if frame_id is None:
+            frame_id = f"frame_{self._frame_counter:06d}"
+
+        detections = self.detect(frame)
+        detection_dicts = [d.to_dict() for d in detections]
+
+        ppe_violations = self.evaluate_ppe(detections)
+        zone_violations = self.evaluate_zones(detections)
+
+        elapsed = (time.perf_counter() - start) * 1000.0
+        return FrameResult(
+            frame_id=frame_id,
+            timestamp=time.time(),
+            detections=detection_dicts,
+            ppe_violations=ppe_violations,
+            zone_violations=zone_violations,
+            processing_ms=elapsed,
+        )
 
     @staticmethod
     def _inside(point: Tuple[int, int], bbox: Tuple[int, int, int, int]) -> bool:

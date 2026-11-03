@@ -14,26 +14,37 @@ DELETE /zones/{zone_id}      delete a danger zone
 
 from __future__ import annotations
 
-from typing import Any, Dict, List
+from typing import Any, Dict, List, cast
 
 import cv2
 import numpy as np
-from fastapi import APIRouter, File, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile, status
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
 from app.config import settings
 from app.models.zones import Zone
-from app.services.pipeline import Pipeline
+from app.repositories.memory import AlertRepository, CameraRepository, PipelineProvider
 
 router = APIRouter()
 
+
 # ---------------------------------------------------------------------------
-# In-memory demo state (replace with a database in production).
+# Dependency injection
 # ---------------------------------------------------------------------------
-pipeline = Pipeline()
-cameras: Dict[str, Dict[str, Any]] = {}
-alerts: List[Dict[str, Any]] = []
+def get_pipeline(request: Request) -> PipelineProvider:
+    """Return the pipeline provider from app state."""
+    return cast(PipelineProvider, request.app.state.pipeline)
+
+
+def get_alert_repo(request: Request) -> AlertRepository:
+    """Return the alert repository from app state."""
+    return cast(AlertRepository, request.app.state.alert_repo)
+
+
+def get_camera_repo(request: Request) -> CameraRepository:
+    """Return the camera repository from app state."""
+    return cast(CameraRepository, request.app.state.camera_repo)
 
 
 # ---------------------------------------------------------------------------
@@ -73,8 +84,10 @@ def health() -> Dict[str, Any]:
 
 
 @router.get("/cameras", response_model=List[CameraOut], tags=["cameras"])
-def list_cameras() -> List[Dict[str, Any]]:
-    return [{"camera_id": cid, **cam} for cid, cam in cameras.items()]
+def list_cameras(
+    camera_repo: CameraRepository = Depends(get_camera_repo),
+) -> List[Dict[str, Any]]:
+    return camera_repo.list()
 
 
 @router.post(
@@ -83,14 +96,22 @@ def list_cameras() -> List[Dict[str, Any]]:
     tags=["cameras"],
     status_code=status.HTTP_201_CREATED,
 )
-def add_camera(camera: CameraIn) -> Dict[str, Any]:
-    camera_id = f"cam_{len(cameras) + 1}"
-    cameras[camera_id] = camera.model_dump()
-    return {"camera_id": camera_id, **cameras[camera_id]}
+def add_camera(
+    camera: CameraIn,
+    camera_repo: CameraRepository = Depends(get_camera_repo),
+) -> Dict[str, Any]:
+    cameras_list = camera_repo.list()
+    camera_id = f"cam_{len(cameras_list) + 1}"
+    camera_repo.add(camera_id, camera.model_dump())
+    return {"camera_id": camera_id, **camera.model_dump()}
 
 
 @router.post("/process", tags=["processing"])
-async def process_frame(file: UploadFile = File(...)) -> Dict[str, Any]:
+async def process_frame(
+    file: UploadFile = File(...),
+    pipeline: PipelineProvider = Depends(get_pipeline),
+    alert_repo: AlertRepository = Depends(get_alert_repo),
+) -> Dict[str, Any]:
     """Upload a single image frame and run the safety-monitoring pipeline."""
 
     contents = await file.read()
@@ -106,25 +127,26 @@ async def process_frame(file: UploadFile = File(...)) -> Dict[str, Any]:
     # Persist any violations as alerts.
     for violation in result.ppe_violations + result.zone_violations:
         alert: Dict[str, Any] = {
-            "id": len(alerts) + 1,
+            "id": len(alert_repo.list(limit=500)) + 1,
             "frame_id": result.frame_id,
             "timestamp": result.timestamp,
             **violation,
         }
-        alerts.append(alert)
-    # Keep only the most recent 500 alerts in the demo store.
-    del alerts[:-500]
+        alert_repo.add(alert)
 
     return result.to_dict()
 
 
 @router.get("/alerts", response_model=List[Dict[str, Any]], tags=["alerts"])
-def list_alerts(limit: int = 50) -> List[Dict[str, Any]]:
-    return list(reversed(alerts))[:limit]
+def list_alerts(
+    limit: int = 50,
+    alert_repo: AlertRepository = Depends(get_alert_repo),
+) -> List[Dict[str, Any]]:
+    return alert_repo.list(limit=limit)
 
 
 @router.get("/zones", response_model=List[Dict[str, Any]], tags=["zones"])
-def list_zones() -> List[Dict[str, Any]]:
+def list_zones(pipeline: PipelineProvider = Depends(get_pipeline)) -> List[Dict[str, Any]]:
     return pipeline.list_zones()
 
 
@@ -134,7 +156,10 @@ def list_zones() -> List[Dict[str, Any]]:
     tags=["zones"],
     status_code=status.HTTP_201_CREATED,
 )
-def add_zone(zone: ZoneIn) -> Dict[str, Any]:
+def add_zone(
+    zone: ZoneIn,
+    pipeline: PipelineProvider = Depends(get_pipeline),
+) -> Dict[str, Any]:
     try:
         zone_obj = Zone(
             zone_id=zone.zone_id,
@@ -150,7 +175,10 @@ def add_zone(zone: ZoneIn) -> Dict[str, Any]:
 
 
 @router.delete("/zones/{zone_id}", tags=["zones"])
-def delete_zone(zone_id: str) -> Dict[str, str]:
+def delete_zone(
+    zone_id: str,
+    pipeline: PipelineProvider = Depends(get_pipeline),
+) -> Dict[str, str]:
     if not pipeline.remove_zone(zone_id):
         raise HTTPException(status_code=404, detail="Zone not found")
     return {"status": "deleted", "zone_id": zone_id}
