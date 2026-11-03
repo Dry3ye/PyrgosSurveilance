@@ -1,0 +1,49 @@
+version: 2
+updates:
+  - package-ecosystem: "pip"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+    open-pull-requests-limit: 5
+    groups:
+      production-dependencies:
+        patterns:
+          - "fastapi"
+          - "uvicorn"
+          - "opencv-python-headless"
+          - "numpy"
+          - "pydantic"
+          - "pydantic-settings"
+          - "python-json-logger"
+          - "cachetools"
+          - "python-multipart"
+    reviewers:
+      - "Dry3ye"
+    labels:
+      - "dependencies"
+      - "security"
+
+  - package-ecosystem: "pip"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "wednesday"
+      time: "09:00"
+    open-pull-requests-limit: 5
+    groups:
+      dev-dependencies:
+        patterns:
+          - "ruff"
+          - "mypy"
+          - "pytest"
+          - "pytest-asyncio"
+          - "httpx"
+          - "pytest-cov"
+          - "pip-tools"
+    reviewers:
+      - "Dry3ye"
+    labels:
+      - "dependencies"
+      - "dev"

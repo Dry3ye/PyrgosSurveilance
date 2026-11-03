@@ -153,7 +153,7 @@ class PPERuleEngine:
     ) -> None:
         self.detector = detector
         self.demo_mode = demo_mode
-        self._rng = random.Random(seed)  # noqa: S311 — demo-mode RNG, not used for cryptography
+        self._rng = random.Random(seed)  # noqa: S311 — demo-mode RNG, not used for cryptography  # nosec
 
     def detect(self, frame: np.ndarray[Any, Any]) -> List[Detection]:
         """Run detection on a single BGR frame.
