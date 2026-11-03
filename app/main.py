@@ -91,11 +91,12 @@ async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONR
 
 
 # Public paths that do not require API key authentication.
+# /ws/people has its own WebSocket-level API key auth (see app/api/webcam.py).
 _PUBLIC_PATHS = {
     "/",
     "/health",
     "/webcam",
-    "/ws/process",
+    "/ws/people",
     "/docs",
     "/docs/oauth2-redirect",
     "/redoc",

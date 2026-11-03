@@ -47,6 +47,15 @@ class Settings(BaseSettings):
             raise ValueError(  # noqa: TRY003 — validation message for configuration error
                 "MAX_CAMERAS must be at least 1"
             )
+        if self.yolo_image_size < 128 or self.yolo_image_size > 1920:
+            raise ValueError(  # noqa: TRY003 — validation message for configuration error
+                "YOLO_IMAGE_SIZE must be between 128 and 1920"
+            )
+        valid_devices = {"cpu", "cuda", "mps", "0", "1", "2", "3"}
+        if self.yolo_device not in valid_devices:
+            raise ValueError(  # noqa: TRY003 — validation message for configuration error
+                f"YOLO_DEVICE must be one of {sorted(valid_devices)}"
+            )
         return self
 
 
