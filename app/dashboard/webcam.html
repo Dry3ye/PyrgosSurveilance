@@ -15,19 +15,33 @@
     button { border: 0; cursor: pointer; background: #67ead1; color: #101820; }
     button:disabled { opacity: .45; cursor: default; }
     input, select { max-width: 100%; background: #20303c; color: #e8eef3; border: 1px solid #526573; }
-    .stage { background: #000; border-radius: 12px; overflow: hidden; min-height: 180px; }
+    .stage { background: #000; border-radius: 12px; overflow: hidden; min-height: 180px; position: relative; }
     canvas { display: block; width: 100%; height: auto; }
     video { display: none; }
     .stat { background: #20303c; padding: 12px 18px; border-radius: 8px; }
     strong { color: #67ead1; }
     #status { min-height: 26px; }
+    .zone-legend { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 12px; }
+    .zone-chip { display: flex; align-items: center; gap: 6px; background: #20303c; padding: 6px 10px; border-radius: 6px; font-size: 14px; border: 1px solid #526573; }
+    .zone-color { width: 14px; height: 14px; border-radius: 3px; }
+    .dwell-badge { background: #ffb703; color: #101820; padding: 2px 8px; border-radius: 4px; font-size: 12px; font-weight: bold; }
+    .active-badge { background: #ef476f; color: #fff; padding: 2px 8px; border-radius: 4px; font-size: 12px; font-weight: bold; }
+    .incidents { margin-top: 16px; padding: 12px; background: #20303c; border-radius: 8px; }
+    .incident { padding: 8px 12px; border-bottom: 1px solid #3a4a5a; font-size: 14px; }
+    .incident:last-child { border-bottom: none; }
+    .incident .condition { font-weight: bold; text-transform: uppercase; }
+    .incident.pending_confirmation .condition { color: #ffb703; }
+    .incident.active .condition { color: #ef476f; }
+    .incident.pending_clearance .condition { color: #feca57; }
   </style>
 </head>
 <body>
 <main>
   <h1>Live people detection</h1>
-  <p>Start your webcam, then walk into view. Each detected person gets a green box.
-    This test uses real person detection and does not generate PPE observations.</p>
+  <p>Start your webcam, then walk into view. Each detected person gets a box.
+    Zones are drawn as translucent overlays; dwell timers appear when a person
+    lingers inside a danger zone. This test uses real person detection and does
+    not generate PPE observations.</p>
   <div class="controls">
     <label>Camera <select id="camera"><option value="">Default camera</option></select></label>
     <label>API key <input id="key" type="password" autocomplete="off" placeholder="Only needed outside demo mode"></label>
@@ -40,11 +54,14 @@
   <div class="stats">
     <div class="stat">People in frame: <strong id="count">0</strong></div>
     <div class="stat">Active tracks: <strong id="track-count">0</strong></div>
+    <div class="stat">Active incidents: <strong id="incident-count">0</strong></div>
     <div class="stat">Session: <strong id="session">—</strong></div>
     <div class="stat">Backend: <strong id="backend">—</strong></div>
     <div class="stat">Detection: <strong id="latency">—</strong></div>
     <div class="stat">Analysed frames/sec: <strong id="fps">—</strong></div>
   </div>
+  <div class="zone-legend" id="zone-legend"></div>
+  <div class="incidents" id="incidents"></div>
   <p>For the best results, use good lighting
     and leave space between people. The HOG fallback needs full-body views and may miss close-up,
     overlapping, small, or side-on people. The count is for this frame, not unique visitors.</p>
@@ -59,18 +76,164 @@ const capture = document.createElement('canvas');
 const captureContext = capture.getContext('2d');
 const startButton = document.querySelector('#start');
 const stopButton = document.querySelector('#stop');
-const camera = document.querySelector('#camera');
+const cameraSelect = document.querySelector('#camera');
 const status = document.querySelector('#status');
+const zoneLegend = document.querySelector('#zone-legend');
+const incidentsEl = document.querySelector('#incidents');
 let stream = null, socket = null, timer = null, starting = false, running = false;
 let generation = 0, lastResponse = 0;
 
-async function listCameras() {
-  const selected = camera.value;
-  const devices = await navigator.mediaDevices.enumerateDevices();
-  camera.replaceChildren(new Option('Default camera', ''));
-  devices.filter(d => d.kind === 'videoinput').forEach((d, i) =>
-    camera.add(new Option(d.label || `Camera ${i + 1}`, d.deviceId)));
-  camera.value = selected;
+// Zone state: fetched from GET /zones, keyed by zone_id.
+let zones = [];
+const zoneColors = {};
+const zoneHue = 130; // start hue for auto-assigned zone colours
+
+// Frontend dwell timers: track_id -> { zone_id, entered_at, zone }.
+// Mirrors the backend condition lifecycle so the UI can show countdowns.
+const dwellTimers = {};
+
+// Persistent incident summaries from the WebSocket.
+let incidents = [];
+
+// HSV -> hex helper for distinct zone colours.
+function hsvToHex(h, s, v) {
+  let r, g, b;
+  const i = Math.floor(h / 60);
+  const f = h / 60 - i;
+  const p = v * (1 - s);
+  const q = v * (1 - f * s);
+  const t = v * (1 - (1 - f) * s);
+  switch (i % 6) {
+    case 0: r = v; g = t; b = p; break;
+    case 1: r = q; g = v; b = p; break;
+    case 2: r = p; g = v; b = t; break;
+    case 3: r = p; g = q; b = v; break;
+    case 4: r = t; g = p; b = v; break;
+    case 5: r = v; g = p; b = q; break;
+  }
+  const toHex = x => Math.round(x * 255).toString(16).padStart(2, '0');
+  return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
+}
+
+function zoneColor(zoneId) {
+  if (!zoneColors[zoneId]) {
+    zoneColors[zoneId] = hsvToHex((zoneHue + Object.keys(zoneColors).length * 45) % 360, 0.7, 0.9);
+  }
+  return zoneColors[zoneId];
+}
+
+async function fetchZones() {
+  try {
+    const resp = await fetch(`${location.origin}/zones`);
+    if (!resp.ok) return;
+    zones = await resp.json();
+    renderZoneLegend();
+  } catch { /* zones optional; continue without them */ }
+}
+
+function renderZoneLegend() {
+  zoneLegend.replaceChildren();
+  zones.forEach(z => {
+    const chip = document.createElement('div');
+    chip.className = 'zone-chip';
+    chip.innerHTML = `
+      <div class="zone-color" style="background:${zoneColor(z.zone_id)}"></div>
+      <span>${escapeHtml(z.name)}</span>
+      <span style="opacity:.7">${z.severity}</span>
+    `;
+    zoneLegend.appendChild(chip);
+  });
+}
+
+function escapeHtml(text) {
+  const div = document.createElement('div');
+  div.textContent = text;
+  return div.innerHTML;
+}
+
+function _bottomCentre(bbox) {
+  return [(bbox[0] + bbox[2]) / 2, bbox[3]];
+}
+
+function _pointInPolygon(px, py, polygon) {
+  if (!polygon || polygon.length < 3) return false;
+  let inside = false;
+  const n = polygon.length;
+  let j = n - 1;
+  for (let i = 0; i < n; i++) {
+    const [xi, yi] = polygon[i];
+    const [xj, yj] = polygon[j];
+    if ((yi > py) !== (yj > py) && (px < (xj - xi) * (py - yi) / (yj - yi + 1e-9) + xi)) {
+      inside = !inside;
+    }
+    j = i;
+  }
+  return inside;
+}
+
+function drawZones(canvasWidth, canvasHeight) {
+  zones.forEach(z => {
+    const polygon = z.polygon || [];
+    if (polygon.length < 3) return;
+    const color = zoneColor(z.zone_id);
+    context.save();
+    context.fillStyle = color + '22'; // 13% opacity fill
+    context.strokeStyle = color;
+    context.lineWidth = 2;
+    context.beginPath();
+    const first = polygon[0];
+    context.moveTo(first[0] * canvasWidth, first[1] * canvasHeight);
+    for (let i = 1; i < polygon.length; i++) {
+      context.lineTo(polygon[i][0] * canvasWidth, polygon[i][1] * canvasHeight);
+    }
+    context.closePath();
+    context.fill();
+    context.stroke();
+    // Zone label at first vertex.
+    context.fillStyle = color;
+    context.font = 'bold 14px system-ui';
+    context.fillText(z.name, first[0] * canvasWidth + 4, first[1] * canvasHeight - 6);
+    context.restore();
+  });
+}
+
+function drawDwellTimers(tracks, incidents) {
+  const incidentByTrackZone = {};
+  incidents.forEach(inc => {
+    incidentByTrackZone[`${inc.track_id}:${inc.zone_id}`] = inc;
+  });
+
+  tracks.forEach(t => {
+    const point = _bottomCentre(t.bbox);
+    zones.forEach(z => {
+      if (!_pointInPolygon(point[0], point[1], z.polygon)) return;
+      const key = `${t.track_id}:${z.zone_id}`;
+      const inc = incidentByTrackZone[key];
+      const timer = dwellTimers[key];
+
+      if (inc && inc.condition_state === 'active') {
+        // Show active badge above the track box.
+        context.save();
+        context.fillStyle = '#ef476f';
+        context.font = 'bold 14px system-ui';
+        context.textBaseline = 'bottom';
+        context.fillText('ACTIVE ZONE', t.bbox[0], t.bbox[1] - 6);
+        context.restore();
+      } else if (timer) {
+        // Show countdown during pending_confirmation.
+        const now = performance.now() / 1000;
+        const remaining = Math.max(0, z.confirmation_duration_seconds - (now - timer.entered_at));
+        if (remaining > 0) {
+          context.save();
+          context.fillStyle = '#ffb703';
+          context.font = 'bold 14px system-ui';
+          context.textBaseline = 'bottom';
+          context.fillText(`${remaining.toFixed(1)}s`, t.bbox[0], t.bbox[1] - 6);
+          context.restore();
+        }
+      }
+    });
+  });
 }
 
 function stop(message = 'Stopped.') {
@@ -83,14 +246,18 @@ function stop(message = 'Stopped.') {
   video.srcObject = null;
   startButton.disabled = false;
   stopButton.disabled = true;
-  camera.disabled = false;
+  cameraSelect.disabled = false;
   context.clearRect(0, 0, output.width, output.height);
   document.querySelector('#count').textContent = '0';
   document.querySelector('#track-count').textContent = '0';
+  document.querySelector('#incident-count').textContent = '0';
   document.querySelector('#session').textContent = '—';
   document.querySelector('#latency').textContent = '—';
   document.querySelector('#backend').textContent = '—';
   document.querySelector('#fps').textContent = '—';
+  incidentsEl.replaceChildren();
+  dwellTimers = {};
+  incidents = [];
   status.textContent = message;
 }
 
@@ -101,7 +268,6 @@ function sendFrame() {
     frame: capture.toDataURL('image/jpeg', .8).split(',')[1],
     api_key: document.querySelector('#key').value,
   }));
-  // No next frame is sent until the response arrives; stop stalled sessions.
   timer = setTimeout(() => stop('Detection timed out. Download the model first, then reconnect.'), 60000);
 }
 
@@ -115,12 +281,12 @@ async function start() {
   const session = ++generation;
   startButton.disabled = true;
   stopButton.disabled = false;
-  camera.disabled = true;
+  cameraSelect.disabled = true;
   status.textContent = 'Requesting camera permission…';
   try {
     const media = await navigator.mediaDevices.getUserMedia({ audio: false, video: {
       width: { ideal: 960 }, height: { ideal: 540 },
-      ...(camera.value ? { deviceId: { exact: camera.value } } : {}),
+      ...(cameraSelect.value ? { deviceId: { exact: cameraSelect.value } } : {}),
     }});
     if (session !== generation) { media.getTracks().forEach(t => t.stop()); return; }
     stream = media;
@@ -132,6 +298,7 @@ async function start() {
     capture.height = Math.round(video.videoHeight * scale);
     output.width = capture.width;
     output.height = capture.height;
+    await fetchZones();
     listCameras().catch(() => {});
     status.textContent = 'Connecting to detection service…';
     socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/people`);
@@ -151,6 +318,11 @@ async function start() {
         if (result.error) { stop(result.error); return; }
         // Draw the exact frame analysed by the server, keeping boxes aligned.
         context.drawImage(capture, 0, 0);
+        // Draw zone polygons first (behind tracks).
+        drawZones(capture.width, capture.height);
+        // Update frontend dwell timers before drawing.
+        updateDwellTimers(result.tracks, result.incidents);
+        incidents = result.incidents || [];
         context.strokeStyle = '#67ead1';
         context.fillStyle = '#67ead1';
         context.lineWidth = 3;
@@ -165,14 +337,18 @@ async function start() {
           context.strokeRect(x1, y1, x2 - x1, y2 - y1);
           context.fillText(label, x1, Math.max(20, y1 - 8));
         });
+        // Draw dwell timer overlays on top of tracks.
+        drawDwellTimers(result.tracks, incidents);
         document.querySelector('#count').textContent = result.person_count;
         document.querySelector('#track-count').textContent = result.track_count;
+        document.querySelector('#incident-count').textContent = incidents.filter(i => i.condition_state === 'active').length;
         document.querySelector('#session').textContent = result.session_id || '—';
         document.querySelector('#backend').textContent = result.backend === 'yolo' ? 'YOLO' : 'OpenCV HOG';
         document.querySelector('#latency').textContent = `${result.processing_ms} ms`;
         const now = performance.now();
         document.querySelector('#fps').textContent = lastResponse ? (1000 / (now - lastResponse)).toFixed(1) : '—';
         lastResponse = now;
+        renderIncidents(incidents);
         status.textContent = result.person_count ? `${result.person_count} person(s) detected.` : 'No people detected. Check lighting and move into view.';
         timer = setTimeout(sendFrame, 100);
       } catch { stop('Invalid response from detection service.'); }
@@ -186,6 +362,60 @@ async function start() {
     if (session === generation) stop(`Unable to start webcam: ${error.message}`);
   }
 }
+
+function updateDwellTimers(tracks, incidents) {
+  const incidentByTrackZone = {};
+  incidents.forEach(inc => {
+    incidentByTrackZone[`${inc.track_id}:${inc.zone_id}`] = inc;
+  });
+
+  // Remove timers for tracks/zones no longer present or no longer inside.
+  Object.keys(dwellTimers).forEach(key => {
+    const [trackId, zoneId] = key.split(':');
+    const track = tracks.find(t => t.track_id === trackId);
+    const zone = zones.find(z => z.zone_id === zoneId);
+    if (!track || !zone) { delete dwellTimers[key]; return; }
+    const point = _bottomCentre(track.bbox);
+    if (!_pointInPolygon(point[0], point[1], zone.polygon)) { delete dwellTimers[key]; return; }
+  });
+
+  // Create/update timers for tracks inside zones in pending_confirmation.
+  tracks.forEach(t => {
+    const point = _bottomCentre(t.bbox);
+    zones.forEach(z => {
+      if (!_pointInPolygon(point[0], point[1], z.polygon)) return;
+      const key = `${t.track_id}:${z.zone_id}`;
+      const inc = incidentByTrackZone[key];
+      if (inc && inc.condition_state === 'pending_confirmation') {
+        if (!dwellTimers[key]) {
+          dwellTimers[key] = { zone_id: z.zone_id, entered_at: performance.now() / 1000, zone: z };
+        }
+      } else {
+        delete dwellTimers[key];
+      }
+    });
+  });
+}
+
+function renderIncidents(incidents) {
+  incidentsEl.replaceChildren();
+  const active = incidents.filter(i => i.condition_state === 'active');
+  const pending = incidents.filter(i => i.condition_state === 'pending_confirmation');
+  const clearance = incidents.filter(i => i.condition_state === 'pending_clearance');
+  const show = [...active, ...pending, ...clearance];
+  if (show.length === 0) return;
+  show.forEach(inc => {
+    const div = document.createElement('div');
+    div.className = `incident ${inc.condition_state}`;
+    div.innerHTML = `
+      <span class="condition">${inc.condition_state.replace('_', ' ')}</span>
+      <span>track ${inc.track_id.slice(-6)} in zone ${inc.zone_id.slice(-6)}</span>
+      <span style="float:right">${inc.review_state}</span>
+    `;
+    incidentsEl.appendChild(div);
+  });
+}
+
 startButton.addEventListener('click', start);
 stopButton.addEventListener('click', () => stop());
 window.addEventListener('pagehide', () => stop());
