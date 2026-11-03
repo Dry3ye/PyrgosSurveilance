@@ -17,24 +17,31 @@ from fastapi.staticfiles import StaticFiles
 from app.api.routes import router
 from app.api.webcam import router as webcam_router
 from app.config import settings
+from app.database import get_session, init_db
 from app.logging import get_logger, setup_logging
 from app.repositories.memory import (
     InMemoryAlertRepository,
     InMemoryCameraRepository,
     InMemoryPipelineProvider,
 )
+from app.services.database import ensure_default_camera
 
 logger = get_logger("obsidiansurveilance")
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-    """Application lifespan: configure logging, initialize repositories,
+    """Application lifespan: configure logging, initialize the database,
+    ensure default site/camera exist, initialize repositories,
     and gracefully shut down resources on exit."""
     setup_logging(level="DEBUG" if settings.debug else "INFO")
     logger.info(
         "service_starting", extra={"service": settings.app_name, "demo_mode": settings.demo_mode}
     )
+    # Initialize the persistent database and ensure a default site/camera exist.
+    init_db()
+    with get_session() as session:
+        ensure_default_camera(session)
     # Initialize thread-safe demo repositories on app state.
     app.state.alert_repo = InMemoryAlertRepository()
     app.state.camera_repo = InMemoryCameraRepository()

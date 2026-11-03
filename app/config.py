@@ -26,6 +26,15 @@ class Settings(BaseSettings):
     cache_max_size: int = 1000  # max entries in frame-result cache
     api_key: str = ""  # required for production (DEMO_MODE=false)
     rate_limit_per_minute: int = 60  # requests per minute per client IP
+    database_url: str = "sqlite:///./obsidiansurveilance.db"  # persistent configuration store
+    # Tracking settings (C01 Multi-person tracking)
+    track_confirmation: int = 3  # valid observations to confirm a track
+    track_gap_seconds: float = 1.0  # gap before expiring a lost track
+    track_iou_threshold: float = 0.3  # IoU threshold for detection-to-track matching
+
+    # Zone / dwell settings (C02 Restricted areas and intrusion detection)
+    zone_confirmation_seconds: float = 2.0  # dwell duration before incident
+    zone_exit_confirmation_seconds: float = 1.0  # dwell duration to clear
 
     class Config:
         env_file = ".env"
@@ -55,6 +64,26 @@ class Settings(BaseSettings):
         if self.yolo_device not in valid_devices:
             raise ValueError(  # noqa: TRY003 — validation message for configuration error
                 f"YOLO_DEVICE must be one of {sorted(valid_devices)}"
+            )
+        if self.track_confirmation < 1:
+            raise ValueError(  # noqa: TRY003 — validation message for configuration error
+                "TRACK_CONFIRMATION must be at least 1"
+            )
+        if self.track_gap_seconds < 0:
+            raise ValueError(  # noqa: TRY003 — validation message for configuration error
+                "TRACK_GAP_SECONDS must not be negative"
+            )
+        if not 0.0 < self.track_iou_threshold <= 1.0:
+            raise ValueError(  # noqa: TRY003 — validation message for configuration error
+                "TRACK_IOU_THRESHOLD must be between 0 and 1"
+            )
+        if self.zone_confirmation_seconds < 0:
+            raise ValueError(  # noqa: TRY003 — validation message for configuration error
+                "ZONE_CONFIRMATION_SECONDS must not be negative"
+            )
+        if self.zone_exit_confirmation_seconds < 0:
+            raise ValueError(  # noqa: TRY003 — validation message for configuration error
+                "ZONE_EXIT_CONFIRMATION_SECONDS must not be negative"
             )
         return self
 

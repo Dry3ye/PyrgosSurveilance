@@ -1,0 +1,230 @@
+"""Service layer for persistent zone and incident configuration.
+
+Phase 2 Zones and Dwell: provides CRUD for Zone entities (polygonal danger
+zones with normalized coordinates) and Incident entities (tracked dwell
+events with condition lifecycle + human workflow).  All timestamps are
+timezone-aware UTC.
+"""
+
+from __future__ import annotations
+
+import json
+import uuid
+from datetime import datetime, timezone
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.config import settings
+from app.models.db import Camera, Incident, IncidentReviewState, Zone, ZoneCondition
+
+
+def generate_id(prefix: str = "") -> str:
+    """Generate a stable unique ID with an optional prefix."""
+    return f"{prefix}{uuid.uuid4().hex}" if prefix else uuid.uuid4().hex
+
+
+# ---------------------------------------------------------------------------
+# Zone operations
+# ---------------------------------------------------------------------------
+def create_zone(
+    session: Session,
+    camera_id: str,
+    zone_id: str,
+    name: str,
+    polygon: list[list[float]],
+    severity: str = "high",
+    confirmation_duration_seconds: float | None = None,
+    active: bool = True,
+) -> Zone:
+    """Create a zone with normalized (0-1) polygon coordinates."""
+    zone = Zone(
+        id=generate_id("zone_"),
+        zone_id=zone_id,
+        camera_id=camera_id,
+        name=name,
+        polygon_json=json.dumps(polygon),
+        severity=severity,
+        confirmation_duration_seconds=(
+            confirmation_duration_seconds
+            if confirmation_duration_seconds is not None
+            else settings.zone_confirmation_seconds
+        ),
+        active=active,
+    )
+    session.add(zone)
+    session.flush()
+    return zone
+
+
+def get_zone(session: Session, zone_id: str) -> Zone | None:
+    return session.execute(select(Zone).where(Zone.zone_id == zone_id)).scalar_one_or_none()
+
+
+def list_zones(session: Session, camera_id: str | None = None) -> list[Zone]:
+    stmt = select(Zone)
+    if camera_id is not None:
+        stmt = stmt.where(Zone.camera_id == camera_id)
+    return list(session.execute(stmt).scalars().all())
+
+
+def delete_zone(session: Session, zone_id: str) -> bool:
+    zone = get_zone(session, zone_id)
+    if zone is None:
+        return False
+    session.delete(zone)
+    session.flush()
+    return True
+
+
+def update_zone(
+    session: Session,
+    zone_id: str,
+    *,
+    name: str | None = None,
+    polygon: list[list[float]] | None = None,
+    severity: str | None = None,
+    confirmation_duration_seconds: float | None = None,
+    active: bool | None = None,
+) -> Zone | None:
+    zone = get_zone(session, zone_id)
+    if zone is None:
+        return None
+    if name is not None:
+        zone.name = name
+    if polygon is not None:
+        zone.polygon_json = json.dumps(polygon)
+    if severity is not None:
+        zone.severity = severity
+    if confirmation_duration_seconds is not None:
+        zone.confirmation_duration_seconds = confirmation_duration_seconds
+    if active is not None:
+        zone.active = active
+    zone.version += 1
+    session.flush()
+    return zone
+
+
+# ---------------------------------------------------------------------------
+# Incident operations
+# ---------------------------------------------------------------------------
+def create_incident(
+    session: Session,
+    camera_id: str,
+    track_id: str,
+    zone_id: str,
+) -> Incident:
+    incident_id = generate_id("inc_")
+    incident = Incident(
+        id=incident_id,
+        camera_id=camera_id,
+        track_id=track_id,
+        zone_id=zone_id,
+        condition_state=ZoneCondition.pending_confirmation.value,
+        review_state=IncidentReviewState.new.value,
+        started_at=datetime.now(timezone.utc),
+    )
+    session.add(incident)
+    session.flush()
+    return incident
+
+
+def get_incident(session: Session, incident_id: str) -> Incident | None:
+    return session.execute(select(Incident).where(Incident.id == incident_id)).scalar_one_or_none()
+
+
+def list_incidents(
+    session: Session,
+    camera_id: str | None = None,
+    zone_id: str | None = None,
+    condition_state: str | None = None,
+    review_state: str | None = None,
+) -> list[Incident]:
+    stmt = select(Incident)
+    if camera_id is not None:
+        stmt = stmt.where(Incident.camera_id == camera_id)
+    if zone_id is not None:
+        stmt = stmt.where(Incident.zone_id == zone_id)
+    if condition_state is not None:
+        stmt = stmt.where(Incident.condition_state == condition_state)
+    if review_state is not None:
+        stmt = stmt.where(Incident.review_state == review_state)
+    return list(session.execute(stmt.order_by(Incident.started_at.desc())).scalars().all())
+
+
+def update_incident_condition(
+    session: Session,
+    incident_id: str,
+    condition_state: str,
+) -> Incident | None:
+    incident = get_incident(session, incident_id)
+    if incident is None:
+        return None
+    now = datetime.now(timezone.utc)
+    incident.condition_state = condition_state
+
+    if condition_state == ZoneCondition.active.value and incident.confirmed_at is None:
+        incident.confirmed_at = now
+    if condition_state == ZoneCondition.ended.value:
+        incident.ended_at = now
+        if incident.started_at:
+            incident.duration_seconds = (now - incident.started_at).total_seconds()
+
+    session.flush()
+    return incident
+
+
+def update_incident_review(
+    session: Session,
+    incident_id: str,
+    review_state: str,
+) -> Incident | None:
+    incident = get_incident(session, incident_id)
+    if incident is None:
+        return None
+    incident.review_state = review_state
+    session.flush()
+    return incident
+
+
+def find_active_incident(
+    session: Session,
+    camera_id: str,
+    track_id: str,
+    zone_id: str,
+) -> Incident | None:
+    """Find an active/pending incident for a (camera, track, zone) triple.
+
+    Used for deduplication: a long violation updates one incident rather
+    than creating a new one per frame.
+    """
+    return session.execute(
+        select(Incident)
+        .where(Incident.camera_id == camera_id)
+        .where(Incident.track_id == track_id)
+        .where(Incident.zone_id == zone_id)
+        .where(
+            Incident.condition_state.in_(
+                [
+                    ZoneCondition.pending_confirmation.value,
+                    ZoneCondition.active.value,
+                    ZoneCondition.pending_clearance.value,
+                ]
+            )
+        )
+        .order_by(Incident.started_at.desc())
+        .limit(1)
+    ).scalar_one_or_none()
+
+
+def ensure_default_site_and_camera(session: Session) -> Camera | None:
+    """Ensure a default site and webcam camera exist (Phase 0 pattern).
+
+    Returns the default camera if one exists, None otherwise.
+    """
+    camera = session.execute(select(Camera).limit(1)).scalar_one_or_none()
+    if camera is None:
+        # Create minimal site+camera using zone service helpers would be circular;
+        # caller is responsible.  Return None to signal "create first".
+        return None
+    return camera
