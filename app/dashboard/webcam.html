@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ObsidianSurveilance · Live people detection</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #101820; color: #e8eef3; font: 16px system-ui, sans-serif; }
+    main { max-width: 1100px; padding: 24px; margin: auto; }
+    h1 { margin-bottom: 8px; }
+    p { color: #b8c8d4; line-height: 1.6; }
+    .controls, .stats { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin: 20px 0; }
+    button, select, input { font: inherit; padding: 10px; border-radius: 6px; }
+    button { border: 0; cursor: pointer; background: #67ead1; color: #101820; }
+    button:disabled { opacity: .45; cursor: default; }
+    input, select { max-width: 100%; background: #20303c; color: #e8eef3; border: 1px solid #526573; }
+    .stage { background: #000; border-radius: 12px; overflow: hidden; min-height: 180px; }
+    canvas { display: block; width: 100%; height: auto; }
+    video { display: none; }
+    .stat { background: #20303c; padding: 12px 18px; border-radius: 8px; }
+    strong { color: #67ead1; }
+    #status { min-height: 26px; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Live people detection</h1>
+  <p>Start your webcam, then walk into view. Each detected person gets a green box.
+    This test uses real person detection and does not generate PPE observations.</p>
+  <div class="controls">
+    <label>Camera <select id="camera"><option value="">Default camera</option></select></label>
+    <label>API key <input id="key" type="password" autocomplete="off" placeholder="Only needed outside demo mode"></label>
+    <button id="start">Start webcam</button>
+    <button id="stop" disabled>Stop</button>
+  </div>
+  <p id="status" role="status" aria-live="polite">Ready. Camera permission will be requested when you start.</p>
+  <div class="stage"><canvas id="output" width="960" height="540"></canvas></div>
+  <video id="video" autoplay playsinline muted></video>
+  <div class="stats">
+    <div class="stat">People in frame: <strong id="count">0</strong></div>
+    <div class="stat">Backend: <strong id="backend">—</strong></div>
+    <div class="stat">Detection: <strong id="latency">—</strong></div>
+    <div class="stat">Analysed frames/sec: <strong id="fps">—</strong></div>
+  </div>
+  <p>For the best results, use good lighting
+    and leave space between people. The HOG fallback needs full-body views and may miss close-up,
+    overlapping, small, or side-on people. The count is for this frame, not unique visitors.</p>
+  <p>Open this page at <code>http://localhost:8000/webcam</code>. Access from another computer
+    requires HTTPS for browser camera permission. The camera belongs to the browser device.</p>
+</main>
+<script>
+const video = document.querySelector('#video');
+const output = document.querySelector('#output');
+const context = output.getContext('2d');
+const capture = document.createElement('canvas');
+const captureContext = capture.getContext('2d');
+const startButton = document.querySelector('#start');
+const stopButton = document.querySelector('#stop');
+const camera = document.querySelector('#camera');
+const status = document.querySelector('#status');
+let stream = null, socket = null, timer = null, starting = false, running = false;
+let generation = 0, lastResponse = 0;
+
+async function listCameras() {
+  const selected = camera.value;
+  const devices = await navigator.mediaDevices.enumerateDevices();
+  camera.replaceChildren(new Option('Default camera', ''));
+  devices.filter(d => d.kind === 'videoinput').forEach((d, i) =>
+    camera.add(new Option(d.label || `Camera ${i + 1}`, d.deviceId)));
+  camera.value = selected;
+}
+
+function stop(message = 'Stopped.') {
+  generation++;
+  running = false;
+  starting = false;
+  clearTimeout(timer);
+  if (socket) { socket.onclose = null; socket.close(); socket = null; }
+  if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
+  video.srcObject = null;
+  startButton.disabled = false;
+  stopButton.disabled = true;
+  camera.disabled = false;
+  context.clearRect(0, 0, output.width, output.height);
+  document.querySelector('#count').textContent = '0';
+  document.querySelector('#latency').textContent = '—';
+  document.querySelector('#backend').textContent = '—';
+  document.querySelector('#fps').textContent = '—';
+  status.textContent = message;
+}
+
+function sendFrame() {
+  if (!running || !socket || socket.readyState !== WebSocket.OPEN) return;
+  captureContext.drawImage(video, 0, 0, capture.width, capture.height);
+  socket.send(JSON.stringify({
+    frame: capture.toDataURL('image/jpeg', .8).split(',')[1],
+    api_key: document.querySelector('#key').value,
+  }));
+  // No next frame is sent until the response arrives; stop stalled sessions.
+  timer = setTimeout(() => stop('Detection timed out. Download the model first, then reconnect.'), 60000);
+}
+
+async function start() {
+  if (starting || running) return;
+  if (!navigator.mediaDevices?.getUserMedia) {
+    status.textContent = 'Camera access requires localhost or an HTTPS connection.';
+    return;
+  }
+  starting = true;
+  const session = ++generation;
+  startButton.disabled = true;
+  stopButton.disabled = false;
+  camera.disabled = true;
+  status.textContent = 'Requesting camera permission…';
+  try {
+    const media = await navigator.mediaDevices.getUserMedia({ audio: false, video: {
+      width: { ideal: 960 }, height: { ideal: 540 },
+      ...(camera.value ? { deviceId: { exact: camera.value } } : {}),
+    }});
+    if (session !== generation) { media.getTracks().forEach(t => t.stop()); return; }
+    stream = media;
+    video.srcObject = stream;
+    await video.play();
+    if (session !== generation) return;
+    const scale = Math.min(1, 960 / Math.max(video.videoWidth, video.videoHeight));
+    capture.width = Math.round(video.videoWidth * scale);
+    capture.height = Math.round(video.videoHeight * scale);
+    output.width = capture.width;
+    output.height = capture.height;
+    listCameras().catch(() => {});
+    status.textContent = 'Connecting to detection service…';
+    socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/people`);
+    timer = setTimeout(() => stop('Connection timed out. Check the service and try again.'), 15000);
+    socket.onopen = () => {
+      clearTimeout(timer);
+      starting = false;
+      running = true;
+      lastResponse = 0;
+      status.textContent = 'Detecting people…';
+      sendFrame();
+    };
+    socket.onmessage = event => {
+      clearTimeout(timer);
+      try {
+        const result = JSON.parse(event.data);
+        if (result.error) { stop(result.error); return; }
+        // Draw the exact frame analysed by the server, keeping boxes aligned.
+        context.drawImage(capture, 0, 0);
+        context.strokeStyle = '#67ead1';
+        context.fillStyle = '#67ead1';
+        context.lineWidth = 3;
+        context.font = 'bold 18px system-ui';
+        result.detections.forEach(d => {
+          const [x1, y1, x2, y2] = d.bbox;
+          context.strokeRect(x1, y1, x2 - x1, y2 - y1);
+          context.fillText('Person', x1, Math.max(20, y1 - 8));
+        });
+        document.querySelector('#count').textContent = result.person_count;
+        document.querySelector('#backend').textContent = result.backend === 'yolo' ? 'YOLO' : 'OpenCV HOG';
+        document.querySelector('#latency').textContent = `${result.processing_ms} ms`;
+        const now = performance.now();
+        document.querySelector('#fps').textContent = lastResponse ? (1000 / (now - lastResponse)).toFixed(1) : '—';
+        lastResponse = now;
+        status.textContent = result.person_count ? `${result.person_count} person(s) detected.` : 'No people detected. Check lighting and move into view.';
+        timer = setTimeout(sendFrame, 100);
+      } catch { stop('Invalid response from detection service.'); }
+    };
+    socket.onerror = () => stop('Connection failed. Check that the service is running.');
+    socket.onclose = event => stop(event.code === 1008 ? 'API key rejected. Enter your configured API key and start again.' : 'Disconnected. Start again to reconnect.');
+    stream.getVideoTracks()[0].addEventListener('ended', () => {
+      if (session === generation) stop('Camera disconnected. Select a camera and start again.');
+    });
+  } catch (error) {
+    if (session === generation) stop(`Unable to start webcam: ${error.message}`);
+  }
+}
+startButton.addEventListener('click', start);
+stopButton.addEventListener('click', () => stop());
+window.addEventListener('pagehide', () => stop());
+if (navigator.mediaDevices) listCameras().catch(() => {});
+</script>
+</body>
+</html>

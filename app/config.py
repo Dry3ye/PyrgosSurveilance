@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from pydantic import model_validator
+from typing import Literal
+
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings
 
 
@@ -11,6 +13,10 @@ class Settings(BaseSettings):
     debug: bool = False
     demo_mode: bool = True
     detection_confidence: float = 0.5
+    detector_backend: Literal["hog", "yolo"] = "hog"
+    yolo_model: str = "yolo26n.pt"
+    yolo_device: str = "cpu"
+    yolo_image_size: int = Field(default=640, ge=128, le=1920)
     max_cameras: int = 16
     host: str = "0.0.0.0"  # noqa: S104 — intentional: service binds to all interfaces for site camera access  # nosec
     port: int = 8000
