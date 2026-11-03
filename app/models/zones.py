@@ -8,9 +8,9 @@ zone are flagged, enabling construction sites to cordon off danger areas
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import List, Tuple
+from typing import Any, Dict, List, Tuple
 
-import numpy as np
+from app.models.detector import Detection
 
 Point = Tuple[int, int]
 
@@ -25,6 +25,14 @@ class Zone:
     severity: str = "high"
     active: bool = True
 
+    def __post_init__(self) -> None:
+        """Validate zone polygon after dataclass initialization."""
+        if len(self.polygon) < 3:
+            raise ValueError("Zone polygon needs at least 3 points")  # noqa: TRY003 — validation message
+        for x, y in self.polygon:
+            if x < 0 or y < 0:
+                raise ValueError("Polygon coordinates must be non-negative")  # noqa: TRY003 — validation message
+
     def contains(self, point: Point) -> bool:
         """Return True if ``point`` lies inside the polygon."""
         if not self.active or len(self.polygon) < 3:
@@ -36,14 +44,12 @@ class Zone:
         for i in range(n):
             xi, yi = self.polygon[i]
             xj, yj = self.polygon[j]
-            if ((yi > py) != (yj > py)) and (
-                px < (xj - xi) * (py - yi) / (yj - yi + 1e-9) + xi
-            ):
+            if ((yi > py) != (yj > py)) and (px < (xj - xi) * (py - yi) / (yj - yi + 1e-9) + xi):
                 inside = not inside
             j = i
         return inside
 
-    def to_dict(self) -> dict:
+    def to_dict(self) -> Dict[str, Any]:
         return {
             "zone_id": self.zone_id,
             "name": self.name,
@@ -69,13 +75,13 @@ class ZoneMonitor:
                 return True
         return False
 
-    def evaluate(self, detections: list) -> list:
+    def evaluate(self, detections: List[Detection]) -> List[Dict[str, Any]]:
         """Return a list of zone-violation records for the given detections.
 
         Each record describes a ``person`` detection whose centroid falls inside
         an active danger zone.
         """
-        violations: list = []
+        violations: List[Dict[str, Any]] = []
         for det in detections:
             if det.label != "person":
                 continue

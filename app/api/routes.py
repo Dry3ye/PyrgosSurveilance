@@ -14,33 +14,75 @@ DELETE /zones/{zone_id}      delete a danger zone
 
 from __future__ import annotations
 
-from typing import List
+import asyncio
+import hashlib
+from concurrent.futures import ThreadPoolExecutor
+from typing import Any, Dict, List, cast
 
+import cachetools  # type: ignore[import-untyped]
 import cv2
 import numpy as np
-from fastapi import APIRouter, File, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile, status
 from pydantic import BaseModel, Field
 
 from app.config import settings
 from app.models.zones import Zone
-from app.services.pipeline import Pipeline
+from app.repositories.memory import AlertRepository, CameraRepository, PipelineProvider
 
 router = APIRouter()
 
 # ---------------------------------------------------------------------------
-# In-memory demo state (replace with a database in production).
+# Response cache for identical frames.
+#
+# Site cameras often send near-identical frames (static scenes, minimal
+# movement).  Hashing the frame bytes and caching the detection result
+# avoids redundant CPU work.  The cache is TTL-based (default 30s) so
+# results are refreshed periodically, and size-capped (default 1000)
+# to bound memory usage.
 # ---------------------------------------------------------------------------
-pipeline = Pipeline()
-cameras: dict = {}
-alerts: List[dict] = []
+_frame_result_cache = cachetools.TTLCache(
+    maxsize=settings.cache_max_size,
+    ttl=settings.cache_ttl_seconds,
+)
+
+# ---------------------------------------------------------------------------
+# Thread pool for CPU-bound computer vision detection.
+#
+# OpenCV HOG detection is CPU-bound and must not block the async event loop.
+# The pool is sized to the number of CPU cores so that concurrent detection
+# requests run in parallel without oversubscribing the CPU.  Override with
+# the DETECTION_WORKERS environment variable if needed.
+# ---------------------------------------------------------------------------
+_detection_executor = ThreadPoolExecutor(
+    max_workers=settings.detection_workers,
+    thread_name_prefix="cv-detect",
+)
+
+
+# ---------------------------------------------------------------------------
+# Dependency injection
+# ---------------------------------------------------------------------------
+def get_pipeline(request: Request) -> PipelineProvider:
+    """Return the pipeline provider from app state."""
+    return cast(PipelineProvider, request.app.state.pipeline)
+
+
+def get_alert_repo(request: Request) -> AlertRepository:
+    """Return the alert repository from app state."""
+    return cast(AlertRepository, request.app.state.alert_repo)
+
+
+def get_camera_repo(request: Request) -> CameraRepository:
+    """Return the camera repository from app state."""
+    return cast(CameraRepository, request.app.state.camera_repo)
 
 
 # ---------------------------------------------------------------------------
 # Schemas
 # ---------------------------------------------------------------------------
 class CameraIn(BaseModel):
-    name: str = Field(..., example="North tower crane")
-    source: str = Field(..., example="rtsp://cam01.site.local/stream1")
+    name: str = Field(..., examples=["North tower crane"])
+    source: str = Field(..., examples=["rtsp://cam01.site.local/stream1"])
     enabled: bool = True
 
 
@@ -49,12 +91,12 @@ class CameraOut(CameraIn):
 
 
 class ZoneIn(BaseModel):
-    zone_id: str = Field(..., example="zone-excavation-1")
-    name: str = Field(..., example="Open excavation")
+    zone_id: str = Field(..., examples=["zone-excavation-1"])
+    name: str = Field(..., examples=["Open excavation"])
     polygon: List[List[int]] = Field(
-        ..., example=[[100, 100], [400, 100], [400, 400], [100, 400]]
+        ..., examples=[[[100, 100], [400, 100], [400, 400], [100, 400]]]
     )
-    severity: str = Field("high", example="high")
+    severity: str = Field("high", examples=["high"])
     active: bool = True
 
 
@@ -62,7 +104,7 @@ class ZoneIn(BaseModel):
 # Routes
 # ---------------------------------------------------------------------------
 @router.get("/", tags=["health"])
-def health():
+def health() -> Dict[str, Any]:
     return {
         "service": settings.app_name,
         "status": "ok",
@@ -72,8 +114,10 @@ def health():
 
 
 @router.get("/cameras", response_model=List[CameraOut], tags=["cameras"])
-def list_cameras():
-    return [{"camera_id": cid, **cam} for cid, cam in cameras.items()]
+def list_cameras(
+    camera_repo: CameraRepository = Depends(get_camera_repo),
+) -> List[Dict[str, Any]]:
+    return camera_repo.list()
 
 
 @router.post(
@@ -82,14 +126,22 @@ def list_cameras():
     tags=["cameras"],
     status_code=status.HTTP_201_CREATED,
 )
-def add_camera(camera: CameraIn):
-    camera_id = f"cam_{len(cameras) + 1}"
-    cameras[camera_id] = camera.model_dump()
-    return {"camera_id": camera_id, **cameras[camera_id]}
+def add_camera(
+    camera: CameraIn,
+    camera_repo: CameraRepository = Depends(get_camera_repo),
+) -> Dict[str, Any]:
+    cameras_list = camera_repo.list()
+    camera_id = f"cam_{len(cameras_list) + 1}"
+    camera_repo.add(camera_id, camera.model_dump())
+    return {"camera_id": camera_id, **camera.model_dump()}
 
 
 @router.post("/process", tags=["processing"])
-async def process_frame(file: UploadFile = File(...)):
+async def process_frame(
+    file: UploadFile = File(...),
+    pipeline: PipelineProvider = Depends(get_pipeline),
+    alert_repo: AlertRepository = Depends(get_alert_repo),
+) -> Dict[str, Any]:
     """Upload a single image frame and run the safety-monitoring pipeline."""
 
     contents = await file.read()
@@ -98,48 +150,79 @@ async def process_frame(file: UploadFile = File(...)):
     if frame is None:
         raise HTTPException(status_code=400, detail="Unable to decode image")
 
-    result = pipeline.process_frame(frame)
+    # Check cache for an identical frame (avoids redundant CPU work on
+    # static camera scenes).  The cache key is a SHA-256 of the raw bytes.
+    frame_hash = hashlib.sha256(contents).hexdigest()
+    cached = _frame_result_cache.get(frame_hash)
+    if cached is not None:
+        return cast(Dict[str, Any], cached)
+
+    # CPU-bound detection runs in a sized thread pool so the async event
+    # loop stays responsive under concurrent load.  Pool size is tuned to
+    # CPU cores via settings.detection_workers.
+    loop = asyncio.get_event_loop()
+    result = await loop.run_in_executor(_detection_executor, pipeline.process_frame, frame)
+
+    result_dict = result.to_dict()
+    # Store result in cache for subsequent identical frames.
+    _frame_result_cache[frame_hash] = result_dict
+    return result_dict
 
     # Persist any violations as alerts.
     for violation in result.ppe_violations + result.zone_violations:
-        alert = {
-            "id": len(alerts) + 1,
+        alert: Dict[str, Any] = {
+            "id": len(alert_repo.list(limit=500)) + 1,
             "frame_id": result.frame_id,
             "timestamp": result.timestamp,
             **violation,
         }
-        alerts.append(alert)
-    # Keep only the most recent 500 alerts in the demo store.
-    del alerts[:-500]
+        alert_repo.add(alert)
 
     return result.to_dict()
 
 
-@router.get("/alerts", response_model=List[dict], tags=["alerts"])
-def list_alerts(limit: int = 50):
-    return list(reversed(alerts))[:limit]
+@router.get("/alerts", response_model=List[Dict[str, Any]], tags=["alerts"])
+def list_alerts(
+    limit: int = 50,
+    alert_repo: AlertRepository = Depends(get_alert_repo),
+) -> List[Dict[str, Any]]:
+    return alert_repo.list(limit=limit)
 
 
-@router.get("/zones", response_model=List[dict], tags=["zones"])
-def list_zones():
+@router.get("/zones", response_model=List[Dict[str, Any]], tags=["zones"])
+def list_zones(pipeline: PipelineProvider = Depends(get_pipeline)) -> List[Dict[str, Any]]:
     return pipeline.list_zones()
 
 
-@router.post("/zones", response_model=dict, tags=["zones"], status_code=status.HTTP_201_CREATED)
-def add_zone(zone: ZoneIn):
-    zone_obj = Zone(
-        zone_id=zone.zone_id,
-        name=zone.name,
-        polygon=[tuple(p) for p in zone.polygon],
-        severity=zone.severity,
-        active=zone.active,
-    )
+@router.post(
+    "/zones",
+    response_model=Dict[str, Any],
+    tags=["zones"],
+    status_code=status.HTTP_201_CREATED,
+)
+def add_zone(
+    zone: ZoneIn,
+    pipeline: PipelineProvider = Depends(get_pipeline),
+) -> Dict[str, Any]:
+    try:
+        zone_obj = Zone(
+            zone_id=zone.zone_id,
+            name=zone.name,
+            polygon=[(int(x), int(y)) for x, y in zone.polygon],
+            severity=zone.severity,
+            active=zone.active,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     pipeline.add_zone(zone_obj)
     return zone_obj.to_dict()
 
 
 @router.delete("/zones/{zone_id}", tags=["zones"])
-def delete_zone(zone_id: str):
+def delete_zone(
+    zone_id: str,
+    pipeline: PipelineProvider = Depends(get_pipeline),
+) -> Dict[str, str]:
     if not pipeline.remove_zone(zone_id):
         raise HTTPException(status_code=404, detail="Zone not found")
     return {"status": "deleted", "zone_id": zone_id}

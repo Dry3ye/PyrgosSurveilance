@@ -12,3 +12,6 @@ data/
 /dist
 /*.egg-info
 /.pytest_cache
+.coverage
+htmlcov/
+*.cover

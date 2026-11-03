@@ -18,14 +18,11 @@ from __future__ import annotations
 
 import random
 from abc import ABC, abstractmethod
-from dataclasses import dataclass, field
-from typing import List, Optional
+from dataclasses import dataclass
+from typing import Any, Dict, List, Optional
 
 import cv2
 import numpy as np
-
-# Canonical safety classes the service understands.
-PPE_CLASSES = ("person", "hard_hat", "safety_vest", "safety_boot", "high_vis")
 
 
 @dataclass
@@ -47,7 +44,7 @@ class Detection:
     def bbox(self) -> tuple[int, int, int, int]:
         return (self.x1, self.y1, self.x2, self.y2)
 
-    def to_dict(self) -> dict:
+    def to_dict(self) -> Dict[str, Any]:
         return {
             "label": self.label,
             "confidence": round(float(self.confidence), 3),
@@ -57,11 +54,28 @@ class Detection:
 
 
 class BaseDetector(ABC):
-    """Abstract detector interface."""
+    """Abstract detector interface (strategy pattern).
+
+    Concrete detectors (e.g. :class:`OpenCVPersonDetector`, or a future
+    YOLO-based implementation) implement :meth:`detect`.  The
+    :class:`PPERuleEngine` depends on this interface rather than a concrete
+    class, so the detection backend can be swapped without changing the PPE
+    reasoning layer.
+
+    To plug in a new detector, subclass ``BaseDetector`` and implement
+    :meth:`detect`.
+    """
 
     @abstractmethod
-    def detect(self, frame: np.ndarray) -> List[Detection]:
-        """Run detection on a single BGR frame."""
+    def detect(self, frame: np.ndarray[Any, Any]) -> List[Detection]:
+        """Run detection on a single BGR frame.
+
+        Args:
+            frame: BGR image array.
+
+        Returns:
+            A list of :class:`Detection` objects.
+        """
 
 
 class OpenCVPersonDetector(BaseDetector):
@@ -71,12 +85,14 @@ class OpenCVPersonDetector(BaseDetector):
     site edge devices and for demonstrating the service end-to-end.
     """
 
-    def __init__(self, confidence_threshold: float = 0.5):
+    def __init__(self, confidence_threshold: float = 0.5) -> None:
         self.confidence_threshold = confidence_threshold
         self._hog = cv2.HOGDescriptor()
-        self._hog.setSVMDetector(cv2.HOGDescriptor_getDefaultPeopleDetector())
+        self._hog.setSVMDetector(
+            cv2.HOGDescriptor_getDefaultPeopleDetector()  # type: ignore[attr-defined]
+        )
 
-    def detect(self, frame: np.ndarray) -> List[Detection]:
+    def detect(self, frame: np.ndarray[Any, Any]) -> List[Detection]:
         if frame is None or frame.size == 0:
             return []
 
@@ -97,7 +113,7 @@ class OpenCVPersonDetector(BaseDetector):
         )
 
         detections: List[Detection] = []
-        for (x, y, bw, bh), weight in zip(boxes, weights):
+        for (x, y, bw, bh), weight in zip(boxes, weights, strict=False):
             conf = float(weight)
             if conf < self.confidence_threshold:
                 continue
@@ -106,14 +122,16 @@ class OpenCVPersonDetector(BaseDetector):
             y1 = int(y / scale)
             x2 = int((x + bw) / scale)
             y2 = int((y + bh) / scale)
-            detections.append(
-                Detection("person", conf, x1, y1, x2, y2)
-            )
+            detections.append(Detection("person", conf, x1, y1, x2, y2))
         return detections
 
 
 class PPERuleEngine:
     """Layers PPE and safety-rule logic on top of raw detections.
+
+    Uses the strategy pattern: the underlying :class:`BaseDetector` is
+    injected via the constructor, so the detection backend can be swapped
+    (e.g. from OpenCV HOG to a YOLO model) without changing PPE reasoning.
 
     Parameters
     ----------
@@ -132,29 +150,70 @@ class PPERuleEngine:
         detector: BaseDetector,
         demo_mode: bool = True,
         seed: Optional[int] = None,
-    ):
+    ) -> None:
         self.detector = detector
         self.demo_mode = demo_mode
-        self._rng = random.Random(seed)
+        self._rng = random.Random(seed)  # noqa: S311 — demo-mode RNG, not used for cryptography
 
-    def detect(self, frame: np.ndarray) -> List[Detection]:
+    def detect(self, frame: np.ndarray[Any, Any]) -> List[Detection]:
+        """Run detection on a single BGR frame.
+
+        Delegates to the underlying detector, then (in demo mode) augments
+        the result with synthesised PPE observations via
+        :meth:`_synthesize_demo_ppe`.
+
+        Args:
+            frame: BGR image array.
+
+        Returns:
+            A list of detections.  In demo mode, includes synthesised PPE
+            items in addition to raw person detections.
+        """
         persons = self.detector.detect(frame)
         detections: List[Detection] = list(persons)
 
-        if not self.demo_mode:
-            return detections
+        if self.demo_mode:
+            detections.extend(self._synthesize_demo_ppe(persons))
 
-        # Synthesise PPE around each detected person for demonstration purposes.
-        # In production this block is replaced by inference from a PPE model.
+        return detections
+
+    def _synthesize_demo_ppe(self, persons: List[Detection]) -> List[Detection]:
+        """Synthesise plausible PPE observations around detected persons.
+
+        This is a demo-only helper.  The data is randomly generated and must
+        never be interpreted as real safety observations.  In production,
+        replace this with inference from a trained PPE detection model.
+
+        Synthesis probabilities and geometry
+        ------------------------------------
+        * Hard hat:   75% chance, centred on the head (above the person box).
+        * Safety vest: 70% chance, centred on the torso (middle of the box).
+        * Safety boot: 65% chance, centred on the feet (bottom of the box).
+        * Confidence scores are randomly drawn from Uniform(0.60, 0.98).
+
+        Bounding box geometry (relative to person box of width ``pw``,
+        height ``ph``, centre ``(cx, cy)``):
+        * Hard hat:   width 0.70*pw, height 0.20*ph, at y = py1 - 0.12*ph
+        * Safety vest: width 0.80*pw, height 0.50*ph, at y = cy - 0.15*ph
+        * Safety boot: width 0.40*pw, height 0.12*ph, at y = py2 - 0.12*ph
+
+        Args:
+            persons: List of person detections to augment with PPE.
+
+        Returns:
+            A list of synthesised PPE detections (never persons).
+        """
+        synthesised: List[Detection] = []
+
         for person in persons:
             px1, py1, px2, py2 = person.bbox
             pw = max(px2 - px1, 1)
             ph = max(py2 - py1, 1)
             cx, cy = person.center
 
-            # Hard hat sits on top of the head.
+            # Hard hat sits on top of the head (75% probability).
             if self._rng.random() < 0.75:
-                detections.append(
+                synthesised.append(
                     Detection(
                         "hard_hat",
                         round(self._rng.uniform(0.6, 0.98), 3),
@@ -165,9 +224,9 @@ class PPERuleEngine:
                     )
                 )
 
-            # Safety vest covers the torso.
+            # Safety vest covers the torso (70% probability).
             if self._rng.random() < 0.7:
-                detections.append(
+                synthesised.append(
                     Detection(
                         "safety_vest",
                         round(self._rng.uniform(0.6, 0.98), 3),
@@ -178,9 +237,9 @@ class PPERuleEngine:
                     )
                 )
 
-            # Safety boots at the feet.
+            # Safety boots at the feet (65% probability).
             if self._rng.random() < 0.65:
-                detections.append(
+                synthesised.append(
                     Detection(
                         "safety_boot",
                         round(self._rng.uniform(0.6, 0.98), 3),
@@ -191,4 +250,4 @@ class PPERuleEngine:
                     )
                 )
 
-        return detections
+        return synthesised

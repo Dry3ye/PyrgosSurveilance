@@ -30,6 +30,30 @@
   button.secondary { background: #e5e7eb; color: #111827; }
   button.secondary:hover { background: #d1d5db; }
   .meta { font-size: 0.8rem; color: #6b7280; margin-top: 0.25rem; }
+  .demo-banner {
+    background: #fef3c7;
+    color: #92400e;
+    padding: 0.75rem 1rem;
+    border-radius: 0.375rem;
+    margin: 0 1.5rem 1rem 1.5rem;
+    border: 1px solid #f59e0b;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 0.9rem;
+  }
+  .demo-banner strong { font-weight: 700; }
+  .banner-close {
+    background: transparent;
+    border: 1px solid #92400e;
+    color: #92400e;
+    padding: 0.15rem 0.5rem;
+    border-radius: 0.25rem;
+    cursor: pointer;
+    font-size: 0.8rem;
+    line-height: 1;
+  }
+  .banner-close:hover { background: #92400e; color: #fff; }
 </style>
 </head>
 <body>
@@ -37,6 +61,12 @@
   <h1>ObsidianSurveilance <span class="tag">demo mode</span></h1>
   <div>Construction safety monitoring · danger zones · PPE violations</div>
 </header>
+<div class="demo-banner">
+  <strong>DEMO MODE — PPE detections are simulated.</strong>
+  Hard-hat, vest, and boot observations are randomly generated for
+  demonstration. Real PPE detection requires a trained model.
+  <button class="banner-close" onclick="this.parentElement.style.display='none'">×</button>
+</div>
 <div class="wrap">
   <div class="card" style="grid-column: 1 / -1;">
     <h2>Live site feed</h2>
