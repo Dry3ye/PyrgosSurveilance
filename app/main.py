@@ -88,6 +88,57 @@ async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONR
     )
 
 
+# Public paths that do not require API key authentication.
+_PUBLIC_PATHS = {
+    "/",
+    "/health",
+    "/docs",
+    "/docs/oauth2-redirect",
+    "/redoc",
+    "/openapi.json",
+}
+
+
+@app.middleware("http")
+async def api_key_middleware(request: Request, call_next: Any) -> Any:
+    """Enforce API key authentication in production (demo_mode=false).
+
+    Clients must send an ``X-API-Key`` header matching the configured
+    ``api_key`` setting.  Demo mode and public paths (health, docs) are
+    exempt.
+    """
+    if settings.demo_mode:
+        return await call_next(request)
+
+    path = request.url.path
+    if path in _PUBLIC_PATHS or path.startswith("/dashboard"):
+        return await call_next(request)
+
+    expected_key = settings.api_key
+    if not expected_key:
+        # Production mode without a configured key: reject all non-public requests.
+        return JSONResponse(
+            status_code=503,
+            content={
+                "error": "service_unavailable",
+                "message": "API key not configured for production mode",
+            },
+        )
+
+    provided_key = request.headers.get("x-api-key")
+    if not provided_key or provided_key != expected_key:
+        logger.warning(
+            "unauthorized_access_attempt",
+            extra={"path": path, "method": request.method},
+        )
+        return JSONResponse(
+            status_code=401,
+            content={"error": "unauthorized", "message": "Invalid or missing API key"},
+        )
+
+    return await call_next(request)
+
+
 @app.get("/health", tags=["health"])
 async def health() -> dict[str, Any]:
     """Enhanced health check with dependency status.

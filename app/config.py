@@ -18,6 +18,8 @@ class Settings(BaseSettings):
     detection_workers: int = 4  # thread pool size for CPU-bound CV detection
     cache_ttl_seconds: int = 30  # TTL for frame-result cache (seconds)
     cache_max_size: int = 1000  # max entries in frame-result cache
+    api_key: str = ""  # required for production (DEMO_MODE=false)
+    rate_limit_per_minute: int = 60  # requests per minute per client IP
 
     class Config:
         env_file = ".env"

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import app.main
 import numpy as np
 import pytest
 from fastapi.testclient import TestClient
@@ -203,3 +204,48 @@ def cv2_encode_jpg(img: np.ndarray) -> bytes:
 
     _, buf = cv2.imencode(".jpg", img)
     return buf.tobytes()
+
+
+class TestApiKeyAuth:
+    """Tests for API key authentication middleware (production mode)."""
+
+    @pytest.fixture
+    def prod_client(self, monkeypatch: pytest.MonkeyPatch) -> TestClient:
+        """Create a TestClient with demo_mode=False and an API key set."""
+
+        # Patch the module-level settings so production mode is active.
+        monkeypatch.setattr(app.main.settings, "demo_mode", False)
+        monkeypatch.setattr(app.main.settings, "api_key", "test-api-key-123")
+
+        with TestClient(app.main.app) as test_client:
+            yield test_client
+
+    def test_production_without_api_key_returns_401(self, prod_client: TestClient) -> None:
+        """Requests without X-API-Key header are rejected in production mode."""
+        response = prod_client.get("/cameras")
+        assert response.status_code == 401
+        data = response.json()
+        assert data["error"] == "unauthorized"
+
+    def test_production_with_invalid_api_key_returns_401(self, prod_client: TestClient) -> None:
+        """Requests with invalid X-API-Key header are rejected."""
+        response = prod_client.get("/cameras", headers={"x-api-key": "wrong-key"})
+        assert response.status_code == 401
+
+    def test_production_with_valid_api_key_succeeds(self, prod_client: TestClient) -> None:
+        """Requests with valid X-API-Key header are allowed."""
+        response = prod_client.get("/cameras", headers={"x-api-key": "test-api-key-123"})
+        assert response.status_code == 200
+
+    def test_public_paths_accessible_without_api_key(self, prod_client: TestClient) -> None:
+        """Health and docs endpoints are accessible without API key."""
+        response = prod_client.get("/health")
+        assert response.status_code == 200
+
+        response = prod_client.get("/docs")
+        assert response.status_code == 200
+
+    def test_demo_mode_without_api_key_succeeds(self, client: TestClient) -> None:
+        """Demo mode (default) does not require API key."""
+        response = client.get("/cameras")
+        assert response.status_code == 200
