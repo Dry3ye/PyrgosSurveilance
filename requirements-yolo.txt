@@ -1,0 +1,3 @@
+# Optional modern detector. Base service dependencies remain in requirements.txt.
+# Ultralytics software/models have separate AGPL-3.0 / Enterprise licensing.
+ultralytics==8.4.200

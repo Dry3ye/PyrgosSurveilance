@@ -82,6 +82,68 @@ uvicorn app.main:app --host 0.0.0.0 --port 8000
 Open http://localhost:8000/dashboard for the web UI, or POST an image to
 `http://localhost:8000/process` to run the safety pipeline on a single frame.
 
+### Live webcam person detection
+
+Start the service, then open **http://localhost:8000/webcam** in your browser:
+
+```bash
+uvicorn app.main:app --host 0.0.0.0 --port 8000
+```
+
+1. Select your camera (or leave Default camera selected).
+2. Click **Start webcam** and allow camera permission.
+3. Stand far enough back for your head and feet to be visible. Have other
+   people walk through the frame to test multiple simultaneous detections.
+4. Green boxes and the current person count appear on the analysed image.
+5. Click **Stop** to release the webcam, or select another camera after stopping.
+
+This page uses `/ws/people` for **real person-only detection**. It does not
+simulate PPE or create safety alerts. The existing `/ws/process` safety pipeline
+endpoint remains available separately. Outside demo mode, enter your configured
+`API_KEY` in the page; it is sent inside the WebSocket message, not the URL.
+Use HTTPS when accessing the service from another computer. Browsers permit
+camera access on localhost without HTTPS. The webcam is on the computer running
+the browser, so Docker needs no USB device mapping for this page.
+
+#### Modern detector upgrade (recommended for webcam testing)
+
+The base installation keeps HOG for compatibility. Enable **YOLO26n**, a small
+COCO-pretrained neural network that detects persons, with:
+
+```bash
+pip install -r requirements.txt -r requirements-yolo.txt
+# Download and warm the model once, before opening the webcam page:
+python -c 'from ultralytics import YOLO; import numpy as np; YOLO("yolo26n.pt").predict(np.zeros((640,640,3), dtype=np.uint8), device="cpu", verbose=False)'
+DETECTOR_BACKEND=yolo YOLO_MODEL=yolo26n.pt YOLO_DEVICE=cpu uvicorn app.main:app --host 0.0.0.0 --port 8000
+```
+
+The first model load downloads weights and needs internet access. For offline
+use, download ahead of time and set `YOLO_MODEL` to the local model path. With
+Docker, install the optional requirements in your image and persist/mount that
+model path; the supplied base Dockerfile remains the lightweight HOG image.
+`YOLO_DEVICE=0` selects an NVIDIA GPU when a compatible PyTorch/CUDA installation
+is available. CPU is the default. `YOLO_IMAGE_SIZE=640` controls inference input
+size. Use `DETECTOR_BACKEND=hog` to return to the lightweight detector.
+
+Both the safety pipeline and the person-only webcam page use the selected
+backend. This YOLO adapter returns only COCO persons; it does **not** recognize
+hard hats, vests, boots, or worker identity. A separately trained PPE detector
+and PPE-to-person association remain future work. Benchmark actual footage
+before making accuracy or FPS claims.
+
+HOG works best with full-body views; YOLO is the recommended starting point for
+more varied poses and multiple people. Neither guarantees detection of every
+person. Counts describe the current frame, not unique visitors or tracking IDs.
+Only one image is in flight per browser, avoiding a stale frame backlog. Boxes
+are drawn on the exact image analysed by the server. Preview refresh rate
+depends on detection speed. Models are loaded per connection and predictions
+are serialized per model instance; start with one camera when testing memory use.
+
+Upstream references: [Ultralytics README and model documentation](https://github.com/ultralytics/ultralytics)
+and [licensing](https://www.ultralytics.com/license). The optional Ultralytics
+software/model licensing is separate from this repository's MIT license; assess
+the applicable AGPL-3.0 or Enterprise terms before distributing a product.
+
 ### Docker
 
 ```bash

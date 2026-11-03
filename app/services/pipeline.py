@@ -14,7 +14,8 @@ from typing import Any, Dict, List, Optional, Tuple
 import numpy as np
 
 from app.config import settings
-from app.models.detector import Detection, OpenCVPersonDetector, PPERuleEngine
+from app.models.detector import Detection, PPERuleEngine
+from app.models.yolo import create_person_detector
 from app.models.zones import Zone, ZoneMonitor
 
 
@@ -53,7 +54,7 @@ class Pipeline:
         monitor: Optional[ZoneMonitor] = None,
     ) -> None:
         self.engine = engine or PPERuleEngine(
-            detector=OpenCVPersonDetector(confidence_threshold=settings.detection_confidence),
+            detector=create_person_detector(),
             demo_mode=settings.demo_mode,
         )
         self.monitor = monitor or ZoneMonitor()
