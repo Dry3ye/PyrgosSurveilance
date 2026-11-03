@@ -6,8 +6,24 @@ from typing import Generator
 
 import numpy as np
 import pytest
+from app.database import get_engine
 from app.main import app
+from app.models.db import DbBase
 from fastapi.testclient import TestClient
+
+
+@pytest.fixture(autouse=True)
+def _clean_db() -> Generator[None, None, None]:
+    """Drop and recreate all tables before each test for full isolation."""
+    engine = get_engine()
+    DbBase.metadata.drop_all(engine)
+    DbBase.metadata.create_all(engine)
+    # Reset module-level caches so the new engine is used.
+    import app.database as _db
+
+    _db._engine = None
+    _db._session_factory = None
+    yield
 
 
 @pytest.fixture

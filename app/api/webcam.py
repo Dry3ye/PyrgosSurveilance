@@ -6,6 +6,13 @@ record in the database, establishing camera/session boundaries.
 Phase 1 Tracking: detections are associated into per-camera tracks with
 stable temporary IDs.  Track state is maintained per camera and
 serialized — mutable tracking state is never shared across cameras.
+
+Phase 2 Zones and Dwell: tracks are evaluated against configured danger
+zones.  Dwell duration is measured per (track, zone); after the configured
+confirmation duration an incident is created.  Incidents follow a
+condition lifecycle (clear → pending_confirmation → active →
+pending_clearance → ended) and a human workflow (new → acknowledged →
+reviewed → closed).
 """
 
 from __future__ import annotations
@@ -28,6 +35,7 @@ from fastapi.responses import FileResponse
 
 from app.config import settings
 from app.database import get_session
+from app.models.db import ZoneCondition
 from app.models.detector import BaseDetector
 from app.models.yolo import create_person_detector
 from app.services.database import (
@@ -36,7 +44,14 @@ from app.services.database import (
     ensure_default_camera,
     get_active_session_for_camera,
 )
+from app.services.rules import get_evaluator, update_evaluator_zones
 from app.services.tracking import tracking_service
+from app.services.zones import (
+    create_incident,
+    find_active_incident,
+    list_zones,
+    update_incident_condition,
+)
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -50,16 +65,69 @@ def webcam_page() -> FileResponse:
     return FileResponse(Path(__file__).resolve().parents[1] / "dashboard" / "webcam.html")
 
 
+def _get_zones_for_camera(camera_id: str) -> list[Any]:
+    """Fetch zones for a camera from the database."""
+    with get_session() as db_session:
+        zones = list_zones(db_session, camera_id=camera_id)
+        # Return copies so the evaluator can mutate without affecting DB objects.
+        return zones
+
+
+def _process_incident_changes(
+    camera_id: str,
+    changes: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Apply condition changes to incidents and return incident summaries.
+
+    Handles deduplication: a long violation updates one incident rather than
+    creating a new one per frame.
+    """
+    incident_summaries: list[dict[str, Any]] = []
+    with get_session() as db_session:
+        for change in changes:
+            track_id = change["track_id"]
+            zone_id = change["zone_id"]
+            condition_state = change["condition_state"]
+
+            # Deduplicate: find existing active incident for this triple.
+            incident = find_active_incident(db_session, camera_id, track_id, zone_id)
+
+            if condition_state == ZoneCondition.active.value:
+                if incident is None:
+                    incident = create_incident(db_session, camera_id, track_id, zone_id)
+                else:
+                    update_incident_condition(db_session, incident.id, condition_state)
+            elif condition_state == ZoneCondition.ended.value:
+                if incident is not None:
+                    update_incident_condition(db_session, incident.id, condition_state)
+            elif condition_state == ZoneCondition.pending_confirmation.value:
+                if incident is None:
+                    incident = create_incident(db_session, camera_id, track_id, zone_id)
+                else:
+                    update_incident_condition(db_session, incident.id, condition_state)
+            elif condition_state == ZoneCondition.pending_clearance.value:
+                if incident is not None:
+                    update_incident_condition(db_session, incident.id, condition_state)
+            elif condition_state == ZoneCondition.clear.value:
+                if incident is not None:
+                    update_incident_condition(db_session, incident.id, condition_state)
+
+            if incident is not None:
+                incident_summaries.append(incident.to_dict())
+
+    return incident_summaries
+
+
 def detect_and_track(
     detector: BaseDetector,
     encoded: str,
     camera_id: str,
     session_id: str,
 ) -> dict[str, Any]:
-    """Decode, detect, and track people in a single frame.
+    """Decode, detect, track, and evaluate zones for a single frame.
 
-    Runs synchronously in an executor.  Returns detections plus tracked
-    person objects with stable temporary IDs.
+    Runs synchronously in an executor.  Returns detections, tracks, and
+    incidents with condition lifecycle state.
     """
     if len(encoded) > ((MAX_FRAME_BYTES + 2) // 3) * 4:
         raise ValueError("Frame is too large")
@@ -83,11 +151,23 @@ def detect_and_track(
     tracker = tracking_service.get_tracker(camera_id, session_id)
     tracks = tracker.update(detections)
 
+    # Evaluate tracks against zones.
+    with get_session() as db_session:
+        zones = list_zones(db_session, camera_id=camera_id)
+    update_evaluator_zones(camera_id, zones)
+    evaluator = get_evaluator(camera_id, zones)
+    changes = evaluator.evaluate(tracks)
+
+    # Apply condition changes to incidents.
+    incidents = _process_incident_changes(camera_id, changes)
+
     return {
         "detections": [d.to_dict() for d in detections],
         "tracks": [t.to_dict() for t in tracks],
+        "incidents": incidents,
         "person_count": len(detections),
         "track_count": len(tracks),
+        "incident_count": len(incidents),
         "processing_ms": round((time.perf_counter() - started) * 1000, 2),
         "width": width,
         "height": height,

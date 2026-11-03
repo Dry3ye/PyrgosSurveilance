@@ -10,14 +10,18 @@ GET    /alerts               recent PPE / zone violations
 GET    /zones                list danger zones
 POST   /zones                create a danger zone
 DELETE /zones/{zone_id}      delete a danger zone
+GET    /incidents            list incidents
+PATCH  /incidents/{id}/review update incident review state
+
+Webcam endpoints are in app.api.webcam:
+GET    /webcam               live person-detection demo page
+WS     /ws/people            person detection + zone dwell over WebSocket
 """
 
 from __future__ import annotations
 
 import asyncio
-import base64
 import hashlib
-import json
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Dict, List, cast
 
@@ -31,15 +35,21 @@ from fastapi import (
     HTTPException,
     Request,
     UploadFile,
-    WebSocket,
-    WebSocketDisconnect,
     status,
 )
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from app.config import settings
-from app.models.zones import Zone
+from app.database import get_session
+from app.models.db import IncidentReviewState
 from app.repositories.memory import AlertRepository, CameraRepository, PipelineProvider
+from app.services.zones import (
+    create_zone,
+    delete_zone,
+    list_incidents,
+    list_zones,
+    update_incident_review,
+)
 
 router = APIRouter()
 
@@ -103,42 +113,46 @@ class CameraOut(CameraIn):
 
 
 class ZoneIn(BaseModel):
-    zone_id: str = Field(..., examples=["zone-excavation-1"])
+    zone_id: str = Field(..., examples=["zone-excav-1"], min_length=1)
     name: str = Field(..., examples=["Open excavation"])
-    polygon: List[List[int]] = Field(
-        ..., examples=[[[100, 100], [400, 100], [400, 400], [100, 400]]]
+    polygon: list[list[float]] = Field(
+        ...,
+        examples=[[[0.1, 0.1], [0.4, 0.1], [0.4, 0.4], [0.1, 0.4]]],
+        description="Polygon coordinates (pixels or normalized 0-1) relative to source dimensions",
     )
     severity: str = Field("high", examples=["high"])
     active: bool = True
+    confirmation_duration_seconds: float | None = Field(
+        None, examples=[2.0], description="Dwell seconds before incident (default from settings)"
+    )
+
+    @field_validator("polygon")
+    @classmethod
+    def _validate_polygon(cls, v: list[list[float]]) -> list[list[float]]:
+        if len(v) < 3:
+            raise ValueError("polygon: need >= 3 points")  # noqa: TRY003
+        for point in v:
+            if len(point) != 2:
+                raise ValueError("polygon: point needs 2 coords")  # noqa: TRY003
+            if any(c < 0 for c in point):
+                raise ValueError("polygon: coords must be >= 0")  # noqa: TRY003
+        return v
 
 
-@router.websocket("/ws/process")
-async def websocket_process(websocket: WebSocket) -> None:
-    """WebSocket endpoint: receive base64 JPEG frames, run pipeline, return detections."""
-    await websocket.accept()
-    pipeline = cast(PipelineProvider, websocket.app.state.pipeline)
-    try:
-        while True:
-            raw = await websocket.receive_text()
-            msg = json.loads(raw)
-            frame_b64 = msg.get("frame", "")
-            if not frame_b64:
-                await websocket.send_json({"error": "missing frame"})
-                continue
+class ZoneOut(BaseModel):
+    id: str
+    zone_id: str
+    camera_id: str
+    name: str
+    polygon: list[list[float]]
+    severity: str
+    confirmation_duration_seconds: float
+    active: bool
+    version: int
 
-            img_bytes = base64.b64decode(frame_b64)
-            nparr = np.frombuffer(img_bytes, np.uint8)
-            frame = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
-            if frame is None:
-                await websocket.send_json({"error": "unable to decode frame"})
-                continue
 
-            # Run CPU-bound pipeline in the detection thread pool.
-            loop = asyncio.get_event_loop()
-            result = await loop.run_in_executor(_detection_executor, pipeline.process_frame, frame)
-            await websocket.send_json(result.to_dict())
-    except WebSocketDisconnect:
-        pass
+class IncidentReview(BaseModel):
+    review_state: str = Field(..., examples=["acknowledged"])
 
 
 # ---------------------------------------------------------------------------
@@ -296,44 +310,56 @@ def list_alerts(
     return alert_repo.list(limit=limit)
 
 
+# ---------------------------------------------------------------------------
+# Zone endpoints (database-backed)
+# ---------------------------------------------------------------------------
 @router.get(
     "/zones",
-    response_model=List[Dict[str, Any]],
+    response_model=List[ZoneOut],
     tags=["zones"],
     summary="List danger zones",
-    description="Return all configured danger zones.",
+    description="Return all configured danger zones, optionally filtered by camera.",
 )
-def list_zones(pipeline: PipelineProvider = Depends(get_pipeline)) -> List[Dict[str, Any]]:
-    return pipeline.list_zones()
+def list_zones_api(
+    camera_id: str | None = None,
+) -> List[Dict[str, Any]]:
+    with get_session() as db_session:
+        zones = list_zones(db_session, camera_id=camera_id)
+        return [z.to_dict() for z in zones]
 
 
 @router.post(
     "/zones",
-    response_model=Dict[str, Any],
+    response_model=ZoneOut,
     tags=["zones"],
     status_code=status.HTTP_201_CREATED,
     summary="Create a danger zone",
     description=(
-        "Register a polygonal danger zone on the image plane.  Persons whose "
-        "centroid falls inside an active zone trigger a danger-zone violation."
+        "Register a polygonal danger zone on the image plane.  Polygon "
+        "coordinates are normalized to 0-1 relative to source dimensions. "
+        "Persons whose bottom-centre enters an active zone trigger a "
+        "dwell-based incident after the configured duration."
     ),
 )
-def add_zone(
+def add_zone_api(
     zone: ZoneIn,
-    pipeline: PipelineProvider = Depends(get_pipeline),
 ) -> Dict[str, Any]:
-    try:
-        zone_obj = Zone(
+    with get_session() as db_session:
+        # Use the default webcam camera (Phase 0 ensures it exists).
+        from app.services.database import ensure_default_camera
+
+        cam = ensure_default_camera(db_session)
+        db_zone = create_zone(
+            db_session,
+            camera_id=cam.id,
             zone_id=zone.zone_id,
             name=zone.name,
-            polygon=[(int(x), int(y)) for x, y in zone.polygon],
+            polygon=zone.polygon,
             severity=zone.severity,
+            confirmation_duration_seconds=zone.confirmation_duration_seconds,
             active=zone.active,
         )
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-    pipeline.add_zone(zone_obj)
-    return zone_obj.to_dict()
+        return db_zone.to_dict()
 
 
 @router.delete(
@@ -342,10 +368,59 @@ def add_zone(
     summary="Delete a danger zone",
     description="Remove a danger zone by its zone_id.  Returns 404 if not found.",
 )
-def delete_zone(
-    zone_id: str,
-    pipeline: PipelineProvider = Depends(get_pipeline),
-) -> Dict[str, str]:
-    if not pipeline.remove_zone(zone_id):
-        raise HTTPException(status_code=404, detail="Zone not found")
-    return {"status": "deleted", "zone_id": zone_id}
+def delete_zone_api(zone_id: str) -> Dict[str, str]:
+    with get_session() as db_session:
+        if not delete_zone(db_session, zone_id):
+            raise HTTPException(status_code=404, detail="Zone not found")
+        return {"status": "deleted", "zone_id": zone_id}
+
+
+# ---------------------------------------------------------------------------
+# Incident endpoints
+# ---------------------------------------------------------------------------
+@router.get(
+    "/incidents",
+    response_model=List[Dict[str, Any]],
+    tags=["incidents"],
+    summary="List incidents",
+    description="Return incidents, optionally filtered by camera, zone, condition, or review state.",
+)
+def list_incidents_api(
+    camera_id: str | None = None,
+    zone_id: str | None = None,
+    condition_state: str | None = None,
+    review_state: str | None = None,
+) -> List[Dict[str, Any]]:
+    with get_session() as db_session:
+        incidents = list_incidents(
+            db_session,
+            camera_id=camera_id,
+            zone_id=zone_id,
+            condition_state=condition_state,
+            review_state=review_state,
+        )
+        return [inc.to_dict() for inc in incidents]
+
+
+@router.patch(
+    "/incidents/{incident_id}/review",
+    response_model=Dict[str, Any],
+    tags=["incidents"],
+    summary="Update incident review state",
+    description="Transition an incident through the human workflow: new → acknowledged → reviewed → closed.",
+)
+def review_incident(
+    incident_id: str,
+    review: IncidentReview,
+) -> Dict[str, Any]:
+    valid_states = {s.value for s in IncidentReviewState}
+    if review.review_state not in valid_states:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Invalid review state. Must be one of {sorted(valid_states)}",
+        )
+    with get_session() as db_session:
+        incident = update_incident_review(db_session, incident_id, review.review_state)
+        if incident is None:
+            raise HTTPException(status_code=404, detail="Incident not found")
+        return incident.to_dict()

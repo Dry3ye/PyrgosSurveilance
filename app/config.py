@@ -32,6 +32,10 @@ class Settings(BaseSettings):
     track_gap_seconds: float = 1.0  # gap before expiring a lost track
     track_iou_threshold: float = 0.3  # IoU threshold for detection-to-track matching
 
+    # Zone / dwell settings (C02 Restricted areas and intrusion detection)
+    zone_confirmation_seconds: float = 2.0  # dwell duration before incident
+    zone_exit_confirmation_seconds: float = 1.0  # dwell duration to clear
+
     class Config:
         env_file = ".env"
         env_file_encoding = "utf-8"
@@ -72,6 +76,14 @@ class Settings(BaseSettings):
         if not 0.0 < self.track_iou_threshold <= 1.0:
             raise ValueError(  # noqa: TRY003 — validation message for configuration error
                 "TRACK_IOU_THRESHOLD must be between 0 and 1"
+            )
+        if self.zone_confirmation_seconds < 0:
+            raise ValueError(  # noqa: TRY003 — validation message for configuration error
+                "ZONE_CONFIRMATION_SECONDS must not be negative"
+            )
+        if self.zone_exit_confirmation_seconds < 0:
+            raise ValueError(  # noqa: TRY003 — validation message for configuration error
+                "ZONE_EXIT_CONFIRMATION_SECONDS must not be negative"
             )
         return self
 
