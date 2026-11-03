@@ -12,12 +12,14 @@ class Settings(BaseSettings):
     demo_mode: bool = True
     detection_confidence: float = 0.5
     max_cameras: int = 16
-    host: str = "0.0.0.0"  # noqa: S104 — intentional: service binds to all interfaces for site camera access
+    host: str = "0.0.0.0"  # noqa: S104 — intentional: service binds to all interfaces for site camera access  # nosec
     port: int = 8000
     secret_key: str = ""
     detection_workers: int = 4  # thread pool size for CPU-bound CV detection
     cache_ttl_seconds: int = 30  # TTL for frame-result cache (seconds)
     cache_max_size: int = 1000  # max entries in frame-result cache
+    api_key: str = ""  # required for production (DEMO_MODE=false)
+    rate_limit_per_minute: int = 60  # requests per minute per client IP
 
     class Config:
         env_file = ".env"
