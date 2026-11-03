@@ -17,7 +17,7 @@ def setup_logging(level: str = "INFO") -> None:
     """Configure the root logger to emit structured JSON to stdout."""
 
     handler = logging.StreamHandler(sys.stdout)
-    formatter = jsonlogger.JsonFormatter(
+    formatter = jsonlogger.JsonFormatter(  # type: ignore[no-untyped-call]
         fmt="%(asctime)s %(name)s %(levelname)s %(message)s",
         rename_fields={"levelname": "level", "asctime": "timestamp"},
     )

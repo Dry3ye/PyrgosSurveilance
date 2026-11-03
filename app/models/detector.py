@@ -18,8 +18,8 @@ from __future__ import annotations
 
 import random
 from abc import ABC, abstractmethod
-from dataclasses import dataclass, field
-from typing import List, Optional
+from dataclasses import dataclass
+from typing import Any, Dict, List, Optional
 
 import cv2
 import numpy as np
@@ -47,7 +47,7 @@ class Detection:
     def bbox(self) -> tuple[int, int, int, int]:
         return (self.x1, self.y1, self.x2, self.y2)
 
-    def to_dict(self) -> dict:
+    def to_dict(self) -> Dict[str, Any]:
         return {
             "label": self.label,
             "confidence": round(float(self.confidence), 3),
@@ -60,7 +60,7 @@ class BaseDetector(ABC):
     """Abstract detector interface."""
 
     @abstractmethod
-    def detect(self, frame: np.ndarray) -> List[Detection]:
+    def detect(self, frame: np.ndarray[Any, Any]) -> List[Detection]:
         """Run detection on a single BGR frame."""
 
 
@@ -71,12 +71,14 @@ class OpenCVPersonDetector(BaseDetector):
     site edge devices and for demonstrating the service end-to-end.
     """
 
-    def __init__(self, confidence_threshold: float = 0.5):
+    def __init__(self, confidence_threshold: float = 0.5) -> None:
         self.confidence_threshold = confidence_threshold
         self._hog = cv2.HOGDescriptor()
-        self._hog.setSVMDetector(cv2.HOGDescriptor_getDefaultPeopleDetector())
+        self._hog.setSVMDetector(
+            cv2.HOGDescriptor_getDefaultPeopleDetector()  # type: ignore[attr-defined]
+        )
 
-    def detect(self, frame: np.ndarray) -> List[Detection]:
+    def detect(self, frame: np.ndarray[Any, Any]) -> List[Detection]:
         if frame is None or frame.size == 0:
             return []
 
@@ -97,7 +99,7 @@ class OpenCVPersonDetector(BaseDetector):
         )
 
         detections: List[Detection] = []
-        for (x, y, bw, bh), weight in zip(boxes, weights):
+        for (x, y, bw, bh), weight in zip(boxes, weights, strict=False):
             conf = float(weight)
             if conf < self.confidence_threshold:
                 continue
@@ -106,9 +108,7 @@ class OpenCVPersonDetector(BaseDetector):
             y1 = int(y / scale)
             x2 = int((x + bw) / scale)
             y2 = int((y + bh) / scale)
-            detections.append(
-                Detection("person", conf, x1, y1, x2, y2)
-            )
+            detections.append(Detection("person", conf, x1, y1, x2, y2))
         return detections
 
 
@@ -132,12 +132,12 @@ class PPERuleEngine:
         detector: BaseDetector,
         demo_mode: bool = True,
         seed: Optional[int] = None,
-    ):
+    ) -> None:
         self.detector = detector
         self.demo_mode = demo_mode
-        self._rng = random.Random(seed)
+        self._rng = random.Random(seed)  # noqa: S311 — demo-mode RNG, not used for cryptography
 
-    def detect(self, frame: np.ndarray) -> List[Detection]:
+    def detect(self, frame: np.ndarray[Any, Any]) -> List[Detection]:
         persons = self.detector.detect(frame)
         detections: List[Detection] = list(persons)
 

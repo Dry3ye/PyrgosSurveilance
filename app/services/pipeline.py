@@ -9,9 +9,8 @@ from __future__ import annotations
 
 import time
 from dataclasses import dataclass, field
-from typing import List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
-import cv2
 import numpy as np
 
 from app.config import settings
@@ -25,12 +24,12 @@ class FrameResult:
 
     frame_id: str
     timestamp: float
-    detections: List[dict] = field(default_factory=list)
-    ppe_violations: List[dict] = field(default_factory=list)
-    zone_violations: List[dict] = field(default=list)
+    detections: List[Dict[str, Any]] = field(default_factory=list)
+    ppe_violations: List[Dict[str, Any]] = field(default_factory=list)
+    zone_violations: List[Dict[str, Any]] = field(default_factory=list)
     processing_ms: float = 0.0
 
-    def to_dict(self) -> dict:
+    def to_dict(self) -> Dict[str, Any]:
         return {
             "frame_id": self.frame_id,
             "timestamp": self.timestamp,
@@ -48,11 +47,9 @@ class Pipeline:
         self,
         engine: Optional[PPERuleEngine] = None,
         monitor: Optional[ZoneMonitor] = None,
-    ):
+    ) -> None:
         self.engine = engine or PPERuleEngine(
-            detector=OpenCVPersonDetector(
-                confidence_threshold=settings.detection_confidence
-            ),
+            detector=OpenCVPersonDetector(confidence_threshold=settings.detection_confidence),
             demo_mode=settings.demo_mode,
         )
         self.monitor = monitor or ZoneMonitor()
@@ -64,12 +61,12 @@ class Pipeline:
     def remove_zone(self, zone_id: str) -> bool:
         return self.monitor.remove_zone(zone_id)
 
-    def list_zones(self) -> List[dict]:
+    def list_zones(self) -> List[Dict[str, Any]]:
         return [z.to_dict() for z in self.monitor.zones]
 
     def process_frame(
         self,
-        frame: np.ndarray,
+        frame: np.ndarray[Any, Any],
         frame_id: Optional[str] = None,
     ) -> FrameResult:
         """Run detection + PPE + zone checks on one BGR frame."""
@@ -98,7 +95,7 @@ class Pipeline:
             processing_ms=elapsed,
         )
 
-    def _evaluate_ppe(self, detections: List[Detection]) -> List[dict]:
+    def _evaluate_ppe(self, detections: List[Detection]) -> List[Dict[str, Any]]:
         """Flag persons missing required PPE (demo heuristic).
 
         In production this should be driven by a trained PPE model's output
@@ -108,7 +105,7 @@ class Pipeline:
         hats = [d for d in detections if d.label == "hard_hat"]
         vests = [d for d in detections if d.label == "safety_vest"]
 
-        violations: List[dict] = []
+        violations: List[Dict[str, Any]] = []
         for person in persons:
             px1, py1, px2, py2 = person.bbox
             # A PPE item "belongs" to a person if its centre falls inside the
@@ -116,7 +113,7 @@ class Pipeline:
             has_hat = any(self._inside(d.center, person.bbox) for d in hats)
             has_vest = any(self._inside(d.center, person.bbox) for d in vests)
 
-            missing = []
+            missing: List[str] = []
             if not has_hat:
                 missing.append("hard_hat")
             if not has_vest:
@@ -136,7 +133,7 @@ class Pipeline:
         return violations
 
     @staticmethod
-    def _inside(point, bbox) -> bool:
+    def _inside(point: Tuple[int, int], bbox: Tuple[int, int, int, int]) -> bool:
         px, py = point
         x1, y1, x2, y2 = bbox
         return x1 <= px <= x2 and y1 <= py <= y2

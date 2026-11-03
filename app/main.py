@@ -5,6 +5,7 @@ Configures structured logging, global exception handling, and API routing.
 
 from __future__ import annotations
 
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Any
 
@@ -20,10 +21,12 @@ logger = get_logger("obsidiansurveilance")
 
 
 @asynccontextmanager
-async def lifespan(app: FastAPI):  # noqa: ARG001
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     """Application lifespan: configure logging on startup."""
     setup_logging(level="DEBUG" if settings.debug else "INFO")
-    logger.info("service_starting", extra={"service": settings.app_name, "demo_mode": settings.demo_mode})
+    logger.info(
+        "service_starting", extra={"service": settings.app_name, "demo_mode": settings.demo_mode}
+    )
     yield
     logger.info("service_stopping", extra={"service": settings.app_name})
 
