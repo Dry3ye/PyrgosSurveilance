@@ -10,6 +10,8 @@ anyio==4.16.0
     # via
     #   starlette
     #   watchfiles
+cachetools==5.5.0
+    # via -r requirements.txt
 click==8.5.0
     # via uvicorn
 fastapi==0.110.1

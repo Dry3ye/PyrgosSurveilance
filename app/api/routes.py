@@ -14,19 +14,49 @@ DELETE /zones/{zone_id}      delete a danger zone
 
 from __future__ import annotations
 
+import asyncio
+import hashlib
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Dict, List, cast
 
+import cachetools  # type: ignore[import-untyped]
 import cv2
 import numpy as np
 from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile, status
 from pydantic import BaseModel, Field
-from starlette.concurrency import run_in_threadpool
 
 from app.config import settings
 from app.models.zones import Zone
 from app.repositories.memory import AlertRepository, CameraRepository, PipelineProvider
 
 router = APIRouter()
+
+# ---------------------------------------------------------------------------
+# Response cache for identical frames.
+#
+# Site cameras often send near-identical frames (static scenes, minimal
+# movement).  Hashing the frame bytes and caching the detection result
+# avoids redundant CPU work.  The cache is TTL-based (default 30s) so
+# results are refreshed periodically, and size-capped (default 1000)
+# to bound memory usage.
+# ---------------------------------------------------------------------------
+_frame_result_cache = cachetools.TTLCache(
+    maxsize=settings.cache_max_size,
+    ttl=settings.cache_ttl_seconds,
+)
+
+# ---------------------------------------------------------------------------
+# Thread pool for CPU-bound computer vision detection.
+#
+# OpenCV HOG detection is CPU-bound and must not block the async event loop.
+# The pool is sized to the number of CPU cores so that concurrent detection
+# requests run in parallel without oversubscribing the CPU.  Override with
+# the DETECTION_WORKERS environment variable if needed.
+# ---------------------------------------------------------------------------
+_detection_executor = ThreadPoolExecutor(
+    max_workers=settings.detection_workers,
+    thread_name_prefix="cv-detect",
+)
 
 
 # ---------------------------------------------------------------------------
@@ -120,9 +150,23 @@ async def process_frame(
     if frame is None:
         raise HTTPException(status_code=400, detail="Unable to decode image")
 
-    # CPU-bound detection runs in a thread pool so the async event loop
-    # stays responsive under concurrent load.
-    result = await run_in_threadpool(pipeline.process_frame, frame)
+    # Check cache for an identical frame (avoids redundant CPU work on
+    # static camera scenes).  The cache key is a SHA-256 of the raw bytes.
+    frame_hash = hashlib.sha256(contents).hexdigest()
+    cached = _frame_result_cache.get(frame_hash)
+    if cached is not None:
+        return cast(Dict[str, Any], cached)
+
+    # CPU-bound detection runs in a sized thread pool so the async event
+    # loop stays responsive under concurrent load.  Pool size is tuned to
+    # CPU cores via settings.detection_workers.
+    loop = asyncio.get_event_loop()
+    result = await loop.run_in_executor(_detection_executor, pipeline.process_frame, frame)
+
+    result_dict = result.to_dict()
+    # Store result in cache for subsequent identical frames.
+    _frame_result_cache[frame_hash] = result_dict
+    return result_dict
 
     # Persist any violations as alerts.
     for violation in result.ppe_violations + result.zone_violations:

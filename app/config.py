@@ -15,6 +15,9 @@ class Settings(BaseSettings):
     host: str = "0.0.0.0"  # noqa: S104 — intentional: service binds to all interfaces for site camera access
     port: int = 8000
     secret_key: str = ""
+    detection_workers: int = 4  # thread pool size for CPU-bound CV detection
+    cache_ttl_seconds: int = 30  # TTL for frame-result cache (seconds)
+    cache_max_size: int = 1000  # max entries in frame-result cache
 
     class Config:
         env_file = ".env"
