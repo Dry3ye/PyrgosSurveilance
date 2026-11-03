@@ -105,25 +105,31 @@ Use HTTPS when accessing the service from another computer. Browsers permit
 camera access on localhost without HTTPS. The webcam is on the computer running
 the browser, so Docker needs no USB device mapping for this page.
 
-#### Modern detector upgrade (recommended for webcam testing)
+#### Detector backends
 
-The base installation keeps HOG for compatibility. Enable **YOLO26n**, a small
-COCO-pretrained neural network that detects persons, with:
+**YOLO26n** is the default detector. It is a small COCO-pretrained neural
+network that detects persons and runs on CPU by default.
 
 ```bash
-pip install -r requirements.txt -r requirements-yolo.txt
+pip install -r requirements.txt
 # Download and warm the model once, before opening the webcam page:
 python -c 'from ultralytics import YOLO; import numpy as np; YOLO("yolo26n.pt").predict(np.zeros((640,640,3), dtype=np.uint8), device="cpu", verbose=False)'
-DETECTOR_BACKEND=yolo YOLO_MODEL=yolo26n.pt YOLO_DEVICE=cpu uvicorn app.main:app --host 0.0.0.0 --port 8000
+uvicorn app.main:app --host 0.0.0.0 --port 8000
 ```
 
 The first model load downloads weights and needs internet access. For offline
 use, download ahead of time and set `YOLO_MODEL` to the local model path. With
-Docker, install the optional requirements in your image and persist/mount that
-model path; the supplied base Dockerfile remains the lightweight HOG image.
-`YOLO_DEVICE=0` selects an NVIDIA GPU when a compatible PyTorch/CUDA installation
-is available. CPU is the default. `YOLO_IMAGE_SIZE=640` controls inference input
-size. Use `DETECTOR_BACKEND=hog` to return to the lightweight detector.
+Docker, persist/mount that model path; the supplied base Dockerfile remains
+the lightweight image. `YOLO_DEVICE=0` selects an NVIDIA GPU when a compatible
+PyTorch/CUDA installation is available. CPU is the default. `YOLO_IMAGE_SIZE=640`
+controls inference input size.
+
+To use the lightweight OpenCV HOG detector instead (no model download, no
+ultralytics dependency), set `DETECTOR_BACKEND=hog`:
+
+```bash
+DETECTOR_BACKEND=hog uvicorn app.main:app --host 0.0.0.0 --port 8000
+```
 
 Both the safety pipeline and the person-only webcam page use the selected
 backend. This YOLO adapter returns only COCO persons; it does **not** recognize

@@ -2,7 +2,13 @@
 
 from __future__ import annotations
 
+import os
 from typing import Generator
+
+# Tests run in environments where the YOLO model cannot be downloaded
+# (no GitHub asset access).  Use the lightweight HOG backend for the test
+# suite; production defaults to YOLO via .env.example / app/config.py.
+os.environ.setdefault("DETECTOR_BACKEND", "hog")
 
 import numpy as np
 import pytest

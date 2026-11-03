@@ -37,8 +37,10 @@ class YOLOPersonDetector(BaseDetector):
                     yolo_class = importlib.import_module("ultralytics").YOLO
                 except ImportError as exc:
                     raise RuntimeError(  # noqa: TRY003 — actionable dependency error
-                        "YOLO dependencies are missing. Install requirements-yolo.txt "
-                        "or set DETECTOR_BACKEND=hog."
+                        "YOLO dependencies are missing. Install ultralytics "
+                        "(pip install -r requirements.txt) and download the YOLO model "
+                        "(see YOLO_MODEL in .env.example for the download URL), "
+                        "or set DETECTOR_BACKEND=hog to use the lightweight detector."
                     ) from exc
                 self._model = yolo_class(self.model_path)
             results = self._model.predict(

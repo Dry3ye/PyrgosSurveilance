@@ -274,8 +274,9 @@ async def webcam_people(websocket: WebSocket) -> None:
                 await websocket.send_json(
                     {
                         "error": "Detector unavailable. Check server logs, install "
-                        "ultralytics and download the YOLO model before starting, "
-                        "or set DETECTOR_BACKEND=hog."
+                        "ultralytics and download the YOLO model before starting "
+                        "(pip install -r requirements.txt), "
+                        "or set DETECTOR_BACKEND=hog to use the lightweight detector."
                     }
                 )
                 await websocket.close(code=1011, reason="Detector unavailable")
