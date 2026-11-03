@@ -230,7 +230,7 @@ class ZoneRuleEvaluator:
         return {
             "camera_id": self.camera_id,
             "track_id": track.track_id,
-            "zone_id": zone.id,
+            "zone_id": zone.zone_id,
             "zone_name": zone.name,
             "severity": zone.severity,
             "condition_state": condition_state,
