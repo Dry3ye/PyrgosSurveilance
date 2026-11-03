@@ -103,7 +103,12 @@ class ZoneIn(BaseModel):
 # ---------------------------------------------------------------------------
 # Routes
 # ---------------------------------------------------------------------------
-@router.get("/", tags=["health"])
+@router.get(
+    "/",
+    tags=["health"],
+    summary="Service health check",
+    description="Returns service status, name, and demo mode flag.",
+)
 def health() -> Dict[str, Any]:
     return {
         "service": settings.app_name,
@@ -113,7 +118,13 @@ def health() -> Dict[str, Any]:
     }
 
 
-@router.get("/cameras", response_model=List[CameraOut], tags=["cameras"])
+@router.get(
+    "/cameras",
+    response_model=List[CameraOut],
+    tags=["cameras"],
+    summary="List cameras",
+    description="Return all registered site cameras.",
+)
 def list_cameras(
     camera_repo: CameraRepository = Depends(get_camera_repo),
 ) -> List[Dict[str, Any]]:
@@ -125,6 +136,8 @@ def list_cameras(
     response_model=CameraOut,
     tags=["cameras"],
     status_code=status.HTTP_201_CREATED,
+    summary="Register a camera",
+    description="Register a new site camera (e.g. RTSP stream).",
 )
 def add_camera(
     camera: CameraIn,
@@ -136,9 +149,57 @@ def add_camera(
     return {"camera_id": camera_id, **camera.model_dump()}
 
 
-@router.post("/process", tags=["processing"])
+@router.post(
+    "/process",
+    tags=["processing"],
+    summary="Analyze a frame for safety violations",
+    description=(
+        "Upload a single image frame (JPEG/PNG) and run the safety-monitoring "
+        "pipeline: person detection, PPE violation checks, and danger-zone "
+        "violation checks.  Identical frames are served from a TTL cache to "
+        "avoid redundant CPU work on static camera scenes."
+    ),
+    responses={
+        200: {
+            "description": "Analysis result with detections and violations",
+            "content": {
+                "application/json": {
+                    "example": {
+                        "frame_id": "frame_000001",
+                        "timestamp": 1793621425.79,
+                        "detections": [
+                            {
+                                "label": "person",
+                                "confidence": 0.91,
+                                "bbox": [100, 100, 200, 300],
+                                "center": [150, 200],
+                            }
+                        ],
+                        "ppe_violations": [
+                            {
+                                "type": "ppe_violation",
+                                "person_bbox": [100, 100, 200, 300],
+                                "person_center": [150, 200],
+                                "person_confidence": 0.91,
+                                "missing_ppe": ["hard_hat", "safety_vest"],
+                                "severity": "high",
+                            }
+                        ],
+                        "zone_violations": [],
+                        "processing_ms": 84.5,
+                    }
+                }
+            },
+        },
+        400: {
+            "description": "Unable to decode the uploaded image",
+        },
+    },
+)
 async def process_frame(
-    file: UploadFile = File(...),
+    file: UploadFile = File(
+        ..., description="Image file (JPEG/PNG) to analyze for safety violations"
+    ),
     pipeline: PipelineProvider = Depends(get_pipeline),
     alert_repo: AlertRepository = Depends(get_alert_repo),
 ) -> Dict[str, Any]:
@@ -164,9 +225,6 @@ async def process_frame(
     result = await loop.run_in_executor(_detection_executor, pipeline.process_frame, frame)
 
     result_dict = result.to_dict()
-    # Store result in cache for subsequent identical frames.
-    _frame_result_cache[frame_hash] = result_dict
-    return result_dict
 
     # Persist any violations as alerts.
     for violation in result.ppe_violations + result.zone_violations:
@@ -178,10 +236,18 @@ async def process_frame(
         }
         alert_repo.add(alert)
 
-    return result.to_dict()
+    # Store result in cache for subsequent identical frames.
+    _frame_result_cache[frame_hash] = result_dict
+    return result_dict
 
 
-@router.get("/alerts", response_model=List[Dict[str, Any]], tags=["alerts"])
+@router.get(
+    "/alerts",
+    response_model=List[Dict[str, Any]],
+    tags=["alerts"],
+    summary="List recent violations",
+    description="Return the most recent PPE and danger-zone violations.",
+)
 def list_alerts(
     limit: int = 50,
     alert_repo: AlertRepository = Depends(get_alert_repo),
@@ -189,7 +255,13 @@ def list_alerts(
     return alert_repo.list(limit=limit)
 
 
-@router.get("/zones", response_model=List[Dict[str, Any]], tags=["zones"])
+@router.get(
+    "/zones",
+    response_model=List[Dict[str, Any]],
+    tags=["zones"],
+    summary="List danger zones",
+    description="Return all configured danger zones.",
+)
 def list_zones(pipeline: PipelineProvider = Depends(get_pipeline)) -> List[Dict[str, Any]]:
     return pipeline.list_zones()
 
@@ -199,6 +271,11 @@ def list_zones(pipeline: PipelineProvider = Depends(get_pipeline)) -> List[Dict[
     response_model=Dict[str, Any],
     tags=["zones"],
     status_code=status.HTTP_201_CREATED,
+    summary="Create a danger zone",
+    description=(
+        "Register a polygonal danger zone on the image plane.  Persons whose "
+        "centroid falls inside an active zone trigger a danger-zone violation."
+    ),
 )
 def add_zone(
     zone: ZoneIn,
@@ -218,7 +295,12 @@ def add_zone(
     return zone_obj.to_dict()
 
 
-@router.delete("/zones/{zone_id}", tags=["zones"])
+@router.delete(
+    "/zones/{zone_id}",
+    tags=["zones"],
+    summary="Delete a danger zone",
+    description="Remove a danger zone by its zone_id.  Returns 404 if not found.",
+)
 def delete_zone(
     zone_id: str,
     pipeline: PipelineProvider = Depends(get_pipeline),

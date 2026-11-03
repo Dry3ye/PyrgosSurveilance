@@ -7,26 +7,70 @@ ObsidianSurveilance watches site cameras and flags:
 * **PPE violations** — workers missing hard hats, safety vests, or safety boots
 * **Danger-zone violations** — persons inside cordoned-off areas (open excavations, crane swing radii, active plant zones)
 
-## What's in the box
+## Architecture
 
-* **FastAPI** service — REST API for frame analysis, camera registration, alerts, and danger zones
-* **OpenCV HOG person detector** — runs on CPU with no model download, ideal for site edge devices
-* **PPE rule engine** — layers hard-hat / vest / boot reasoning on top of detections
-* **Zone monitor** — polygon geofences with point-in-polygon violation checks
-* **Web dashboard** — live violation feed, zone management, and frame upload (`/dashboard`)
-* **Demo mode** — synthesises PPE observations so you can demo the full pipeline without a trained model or cameras
+```mermaid
+graph TD
+    subgraph "Site Network"
+        CAM[Site Cameras<br/>RTSP / IP cameras]
+        EDGE[Edge Device<br/>ObsidianSurveilance service]
+    end
+
+    subgraph "ObsidianSurveilance Service"
+        API[FastAPI REST API]
+        PIPE[Safety Pipeline]
+        DET[OpenCV HOG Person Detector]
+        PPE[PPE Rule Engine]
+        ZONE[Danger Zone Monitor]
+    end
+
+    subgraph "State"
+        ALERTS[Violation Alerts<br/>In-memory store]
+        ZONES[Danger Zones<br/>Polygon geofences]
+        CAMS[Cameras<br/>Registry]
+    end
+
+    CAM -->|Video frames| EDGE
+    EDGE -->|Upload| API
+    API --> PIPE
+    PIPE --> DET
+    PIPE --> PPE
+    PIPE --> ZONE
+    PPE --> ALERTS
+    ZONE --> ALERTS
+    ZONES --> ZONE
+    CAMS --> API
+```
+
+### Module responsibility map
+
+| Module | Responsibility |
+|--------|---------------|
+| `app/api/routes.py` | REST API endpoints, request validation, dependency injection |
+| `app/services/pipeline.py` | Frame processing orchestration: detect → evaluate PPE → evaluate zones |
+| `app/models/detector.py` | Detection backends: `BaseDetector` strategy, `OpenCVPersonDetector`, `PPERuleEngine` |
+| `app/models/zones.py` | Polygon danger zones with point-in-polygon violation checks |
+| `app/repositories/memory.py` | Thread-safe in-memory repositories (alerts, cameras, pipeline provider) |
+| `app/main.py` | App wiring: logging, exception handlers, lifespan, route mounting |
+| `app/config.py` | Pydantic settings with production validation |
+| `app/logging.py` | Structured JSON logging configuration |
 
 ## Quick start
+
+### Local development
 
 ```bash
 # Clone
 git clone https://github.com/Dry3ye/ObsidianSurveilance.git
 cd ObsidianSurveilance
 
-# Create a virtualenv and install dependencies
+# Create a virtualenv and install runtime dependencies
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
+
+# Install dev + test dependencies (linting, type-checking, tests)
+pip install -r requirements-dev.txt -r requirements-test.txt
 
 # Copy config and review
 cp .env.example .env
@@ -44,31 +88,226 @@ Open http://localhost:8000/dashboard for the web UI, or POST an image to
 docker compose up --build
 ```
 
+The service will be available at http://localhost:8000.
+
+## Configuration
+
+Copy `.env.example` to `.env` and adjust as needed:
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `APP_NAME` | `ObsidianSurveilance` | Service name |
+| `DEBUG` | `false` | Enable debug mode (auto-reload, verbose logging) |
+| `DEMO_MODE` | `true` | Synthesize PPE observations for demo (disable in production) |
+| `DETECTION_CONFIDENCE` | `0.5` | Person detection confidence threshold (0–1) |
+| `MAX_CAMERAS` | `16` | Maximum number of registered cameras |
+| `HOST` | `0.0.0.0` | Bind address |
+| `PORT` | `8000` | HTTP port |
+| `SECRET_KEY` | *(required if `DEMO_MODE=false`)* | Secret key for production deployments |
+| `DETECTION_WORKERS` | `4` | Thread pool size for CPU-bound CV detection |
+| `CACHE_TTL_SECONDS` | `30` | TTL for frame-result cache (seconds) |
+| `CACHE_MAX_SIZE` | `1000` | Max entries in frame-result cache |
+
+**Important:** When `DEMO_MODE=false`, you must set `SECRET_KEY` or the service will refuse to start.
+
 ## API
+
+FastAPI automatically generates OpenAPI documentation at `http://localhost:8000/docs`.
 
 | Endpoint | Method | Description |
 |---|---|---|
 | `/` | GET | Health check |
+| `/health` | GET | Health check |
 | `/process` | POST | Upload an image frame; returns detections + violations |
-| `/cameras` | GET/POST | List / register site cameras |
+| `/cameras` | GET | List registered cameras |
+| `/cameras` | POST | Register a new site camera |
 | `/alerts` | GET | Recent PPE / danger-zone violations |
-| `/zones` | GET/POST | List / create danger zones |
+| `/zones` | GET | List configured danger zones |
+| `/zones` | POST | Create a new danger zone |
 | `/zones/{zone_id}` | DELETE | Remove a danger zone |
 | `/dashboard` | GET | Web UI |
 
-## Production notes
+### Example: Upload a frame for analysis
 
-Demo mode is on by default and synthesises PPE observations. For a real site
-deployment:
+```bash
+curl -X POST http://localhost:8000/process \
+  -F "file=@site_photo.jpg"
+```
 
-1. Replace `app/models/detector.py`'s `PPERuleEngine` demo branch with inference
-   from a trained PPE detection model (e.g. YOLOv8 on hard-hat / vest / boot
-   classes).
-2. Replace the in-memory `cameras` / `alerts` stores with a database (PostgreSQL
-   or TimescaleDB recommended for time-series alerts).
-3. Wire RTSP camera ingestion into `app/services/pipeline.py` instead of the
-   single-frame upload endpoint.
-4. Set `DEMO_MODE=false` and `DEBUG=false` in `.env`.
+Response:
+
+```json
+{
+  "frame_id": "frame_000001",
+  "timestamp": 1793621425.79,
+  "detections": [
+    {
+      "label": "person",
+      "confidence": 0.91,
+      "bbox": [100, 100, 200, 300],
+      "center": [150, 200]
+    }
+  ],
+  "ppe_violations": [
+    {
+      "type": "ppe_violation",
+      "person_bbox": [100, 100, 200, 300],
+      "missing_ppe": ["hard_hat", "safety_vest"],
+      "severity": "high"
+    }
+  ],
+  "zone_violations": [],
+  "processing_ms": 84.5
+}
+```
+
+### Example: Create a danger zone
+
+```bash
+curl -X POST http://localhost:8000/zones \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "zone_id": "zone-excav-1",
+    "name": "Open excavation",
+    "polygon": [[100, 100], [400, 100], [400, 400], [100, 400]],
+    "severity": "high",
+    "active": true
+  }'
+```
+
+## Demo mode
+
+Demo mode is enabled by default (`DEMO_MODE=true`). In this mode:
+
+* PPE observations (hard hat, safety vest, safety boots) are **synthesised** around detected persons using randomised probabilities — they are **not** real detections.
+* This lets you demonstrate the full pipeline without a trained PPE model or physical cameras.
+* A warning banner appears on the dashboard.
+
+**Never rely on demo-mode PPE data for real safety decisions.** Set `DEMO_MODE=false` and wire in a trained PPE detection model for production deployments.
+
+## Testing
+
+```bash
+# Install test dependencies
+pip install -r requirements-test.txt
+
+# Run the test suite with coverage
+pytest
+
+# Run with verbose output
+pytest -v
+
+# Run only unit tests
+pytest tests/unit
+
+# Run only integration tests
+pytest tests/integration
+```
+
+The project enforces a minimum coverage of 80% (`--cov-fail-under=80`).
+
+### Load testing
+
+```bash
+# Start the server in one terminal
+uvicorn app.main:app --host 0.0.0.0 --port 8000
+
+# Run the load test in another
+python tests/load_test.py
+```
+
+## Code quality
+
+The project uses `ruff` (linting + formatting) and `mypy` (strict type checking):
+
+```bash
+# Install dev dependencies
+pip install -r requirements-dev.txt
+
+# Lint
+ruff check .
+
+# Format check
+ruff format --check .
+
+# Type check
+mypy app/
+
+# Auto-fix and format
+ruff check --fix .
+ruff format .
+```
+
+Pre-commit hooks are configured in `.pre-commit-config.yaml`. Install them with:
+
+```bash
+pre-commit install
+```
+
+## CI/CD
+
+GitHub Actions runs on every push and pull request:
+
+* **Lint** — ruff check + ruff format check
+* **Type check** — mypy strict mode
+* **Test** — pytest with coverage gate (80%)
+* **Docker build** — builds the container image (depends on lint, type-check, test)
+
+## Deployment
+
+### Production checklist
+
+1. Set `DEMO_MODE=false` in `.env`
+2. Set a strong `SECRET_KEY`
+3. Set `DEBUG=false`
+4. Replace the demo PPE synthesis in `app/models/detector.py` with a trained PPE detection model (e.g. YOLOv8)
+5. Replace in-memory repositories with a database (PostgreSQL/TimescaleDB recommended)
+6. Wire RTSP camera ingestion into `app/services/pipeline.py`
+7. Deploy behind HTTPS with authentication
+8. Set `DETECTION_WORKERS` to match your CPU core count
+9. Tune `CACHE_TTL_SECONDS` based on camera frame rates
+
+### Docker production deployment
+
+```bash
+docker compose up -d --build
+```
+
+The `docker-compose.yml` mounts `./data` for persistent state and exposes port 8000.
+
+## Project structure
+
+```
+ObsidianSurveilance/
+├── app/
+│   ├── api/routes.py        # REST API endpoints
+│   ├── config.py            # Pydantic settings
+│   ├── logging.py           # Structured JSON logging
+│   ├── main.py              # App wiring & exception handlers
+│   ├── models/
+│   │   ├── detector.py      # Detection backends & PPE engine
+│   │   └── zones.py         # Danger zone geofences
+│   ├── repositories/
+│   │   └── memory.py        # Thread-safe in-memory stores
+│   └── services/
+│       └── pipeline.py      # Frame processing pipeline
+├── tests/
+│   ├── unit/                # Unit tests (zones, pipeline, detector)
+│   └── integration/         # API integration tests
+├── dashboard/
+│   └── index.html           # Web UI
+├── .github/workflows/ci.yml # CI/CD pipeline
+├── .pre-commit-config.yaml  # Pre-commit hooks
+├── docker-compose.yml       # Docker deployment
+├── Dockerfile               # Container image
+├── pyproject.toml           # Ruff, mypy, pytest config
+├── requirements.txt         # Runtime dependencies (pinned)
+├── requirements.lock        # Fully pinned transitive dependencies
+├── requirements-dev.txt     # Linting + type-checking deps
+├── requirements-test.txt    # Test dependencies
+├── .env.example             # Configuration template
+└── README.md                # This file
+```
 
 ## License
 
