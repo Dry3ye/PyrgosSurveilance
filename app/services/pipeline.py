@@ -88,8 +88,28 @@ class Pipeline:
     def evaluate_ppe(self, detections: List[Detection]) -> List[Dict[str, Any]]:
         """Flag persons missing required PPE (demo heuristic).
 
-        In production this should be driven by a trained PPE model's
-        output rather than the heuristic used here.
+        This is a rule-based approximation used only while no trained PPE
+        detection model is wired in.  In production, replace this method
+        with inference from a real PPE model (e.g. YOLOv8 on hard-hat /
+        safety-vest classes).
+
+        Matching rules
+        --------------
+        * A PPE item (hard hat / safety vest) is attributed to a person if
+          the item's centre falls inside the person's bounding box
+          (:meth:`point_in_bbox`).
+        * Mandatory PPE on construction sites: hard hat + safety vest.
+
+        Severity rules
+        --------------
+        * ``high``   — person is missing a hard hat (head injury risk).
+        * ``medium`` — person is missing only a safety vest.
+
+        Args:
+            detections: Raw detection list from :meth:`detect`.
+
+        Returns:
+            A list of PPE violation dicts, one per person missing mandatory PPE.
         """
         persons = [d for d in detections if d.label == "person"]
         hats = [d for d in detections if d.label == "hard_hat"]
@@ -99,8 +119,8 @@ class Pipeline:
         for person in persons:
             # A PPE item "belongs" to a person if its centre falls inside
             # the person's bounding box.
-            has_hat = any(self._inside(d.center, person.bbox) for d in hats)
-            has_vest = any(self._inside(d.center, person.bbox) for d in vests)
+            has_hat = any(self.point_in_bbox(d.center, person.bbox) for d in hats)
+            has_vest = any(self.point_in_bbox(d.center, person.bbox) for d in vests)
 
             missing: List[str] = []
             if not has_hat:
@@ -116,6 +136,7 @@ class Pipeline:
                         "person_center": person.center,
                         "person_confidence": person.confidence,
                         "missing_ppe": missing,
+                        # Hard hat absence is higher severity than vest absence.
                         "severity": "high" if "hard_hat" in missing else "medium",
                     }
                 )
@@ -165,7 +186,20 @@ class Pipeline:
         )
 
     @staticmethod
-    def _inside(point: Tuple[int, int], bbox: Tuple[int, int, int, int]) -> bool:
+    def point_in_bbox(point: Tuple[int, int], bbox: Tuple[int, int, int, int]) -> bool:
+        """Return True if ``point`` lies within ``bbox`` (inclusive on all edges).
+
+        Used to determine whether a detected PPE item (hard hat, vest, boot)
+        "belongs" to a detected person: if the PPE item's centre falls inside
+        the person's bounding box, the item is attributed to that person.
+
+        Args:
+            point: (x, y) coordinate to test.
+            bbox: (x1, y1, x2, y2) bounding box, where x1<=x2 and y1<=y2.
+
+        Returns:
+            True if x1 <= x <= x2 and y1 <= y <= y2.
+        """
         px, py = point
         x1, y1, x2, y2 = bbox
         return x1 <= px <= x2 and y1 <= py <= y2
