@@ -249,3 +249,43 @@ class TestApiKeyAuth:
         """Demo mode (default) does not require API key."""
         response = client.get("/cameras")
         assert response.status_code == 200
+
+
+class TestPersonDetection:
+    """Tests for person detection (HOG default, YOLO optional)."""
+
+    def test_config_has_yolo_settings(self) -> None:
+        """Settings expose YOLO configuration fields."""
+        from app.config import settings
+
+        assert settings.detector_backend in ("hog", "yolo")
+        assert isinstance(settings.yolo_model, str)
+        assert isinstance(settings.yolo_device, str)
+        assert 128 <= settings.yolo_image_size <= 1920
+
+    def test_create_person_detector_returns_backend(self) -> None:
+        """create_person_detector returns a BaseDetector (HOG or YOLO)."""
+        from app.models.detector import BaseDetector
+        from app.models.yolo import create_person_detector
+
+        detector = create_person_detector()
+        assert isinstance(detector, BaseDetector)
+        # Should be able to detect on a blank frame (returns empty list).
+        import numpy as np
+
+        blank = np.zeros((480, 640, 3), dtype=np.uint8)
+        detections = detector.detect(blank)
+        assert isinstance(detections, list)
+
+    def test_webcam_page_returns_html(self, client: TestClient) -> None:
+        """GET /webcam returns the person-detection demo page."""
+        response = client.get("/webcam")
+        assert response.status_code == 200
+        assert "text/html" in response.headers.get("content-type", "")
+        assert "ObsidianSurveilance" in response.text
+        assert "Person Detection" in response.text or "webcam" in response.text.lower()
+
+    def test_webcam_page_is_public(self, client: TestClient) -> None:
+        """The webcam page is accessible without API key in demo mode."""
+        response = client.get("/webcam")
+        assert response.status_code == 200

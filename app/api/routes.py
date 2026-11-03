@@ -10,32 +10,23 @@ GET    /alerts               recent PPE / zone violations
 GET    /zones                list danger zones
 POST   /zones                create a danger zone
 DELETE /zones/{zone_id}      delete a danger zone
+
+Webcam endpoints are in app.api.webcam:
+GET    /webcam               live person-detection demo page
+WS     /ws/people            person detection over WebSocket
 """
 
 from __future__ import annotations
 
 import asyncio
-import base64
 import hashlib
-import json
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Dict, List, cast
 
 import cachetools  # type: ignore[import-untyped]
 import cv2
 import numpy as np
-from fastapi import (
-    APIRouter,
-    Depends,
-    File,
-    HTTPException,
-    Request,
-    UploadFile,
-    WebSocket,
-    WebSocketDisconnect,
-    status,
-)
-from fastapi.responses import HTMLResponse
+from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile, status
 from pydantic import BaseModel, Field
 
 from app.config import settings
@@ -111,257 +102,6 @@ class ZoneIn(BaseModel):
     )
     severity: str = Field("high", examples=["high"])
     active: bool = True
-
-
-# ---------------------------------------------------------------------------
-# Live webcam demo page (HTML served inline, no frontend build needed)
-# ---------------------------------------------------------------------------
-_WEBCAM_HTML = """<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>ObsidianSurveilance - Webcam CV Demo</title>
-<style>
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    body {
-        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-        background: #0b0c10;
-        color: #c5c6c7;
-        padding: 20px;
-    }
-    h1 { color: #66fcf1; margin-bottom: 20px; }
-    .container { max-width: 900px; margin: 0 auto; }
-    .video-wrapper {
-        position: relative;
-        display: inline-block;
-        background: #1f2833;
-        border-radius: 8px;
-        overflow: hidden;
-        box-shadow: 0 4px 6px rgba(0,0,0,0.3);
-    }
-    video, canvas {
-        display: block;
-        width: 100%;
-        max-width: 640px;
-        height: auto;
-    }
-    canvas { position: absolute; top: 0; left: 0; pointer-events: none; }
-    .controls { margin: 20px 0; display: flex; gap: 10px; flex-wrap: wrap; }
-    button {
-        padding: 12px 24px;
-        font-size: 16px;
-        cursor: pointer;
-        border: none;
-        border-radius: 6px;
-        background: #66fcf1;
-        color: #0b0c10;
-        font-weight: 600;
-    }
-    button:disabled { background: #45a29e; color: #888; cursor: not-allowed; }
-    button.secondary { background: #45a29e; color: white; }
-    .status { margin: 10px 0; padding: 10px; background: #1f2833; border-radius: 6px; font-family: monospace; border-left: 4px solid #888; }
-    .stats { display: flex; gap: 20px; margin-top: 15px; font-family: monospace; }
-    .stat { background: #1f2833; padding: 10px 20px; border-radius: 6px; }
-    .stat-value { color: #66fcf1; font-weight: bold; }
-    .hint { margin-top: 15px; color: #888; font-size: 14px; }
-</style>
-</head>
-<body>
-<div class="container">
-    <h1>👁️ ObsidianSurveilance</h1>
-    <p style="margin-bottom:20px; color:#888;">Live computer vision demo — person detection + PPE monitoring via your webcam.</p>
-
-    <div class="video-wrapper">
-        <video id="webcam" autoplay playsinline muted></video>
-        <canvas id="overlay"></canvas>
-    </div>
-
-    <div class="controls">
-        <button id="startBtn">Start Webcam</button>
-        <button id="stopBtn" class="secondary" disabled>Stop</button>
-    </div>
-
-    <div id="status" class="status">Click "Start Webcam" to begin</div>
-
-    <div class="stats">
-        <div class="stat">Persons: <span id="detCount" class="stat-value">0</span></div>
-        <div class="stat">PPE Violations: <span id="ppeCount" class="stat-value">0</span></div>
-        <div class="stat">Processing: <span id="procMs" class="stat-value">0</span>ms</div>
-    </div>
-
-    <div class="hint">Demo mode: PPE violations are simulated. In production, connect a trained PPE model.</div>
-</div>
-
-<script>
-const video = document.getElementById('webcam');
-const canvas = document.getElementById('overlay');
-const ctx = canvas.getContext('2d');
-const startBtn = document.getElementById('startBtn');
-const stopBtn = document.getElementById('stopBtn');
-const statusEl = document.getElementById('status');
-
-let ws = null;
-let streaming = false;
-let lastSend = 0;
-const MIN_INTERVAL = 100;
-
-async function start() {
-    try {
-        const stream = await navigator.mediaDevices.getUserMedia({ video: true });
-        video.srcObject = stream;
-        await new Promise(resolve => { video.onloadedmetadata = resolve; });
-        canvas.width = video.videoWidth;
-        canvas.height = video.videoHeight;
-
-        const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-        ws = new WebSocket(`${protocol}//${window.location.host}/ws/process`);
-
-        ws.onopen = () => {
-            streaming = true;
-            statusEl.textContent = 'Connected — CV active';
-            statusEl.style.borderLeftColor = '#66fcf1';
-            startBtn.disabled = true;
-            stopBtn.disabled = false;
-            requestAnimationFrame(tick);
-        };
-
-        ws.onmessage = (event) => {
-            const result = JSON.parse(event.data);
-            render(result);
-        };
-
-        ws.onclose = () => {
-            streaming = false;
-            statusEl.textContent = 'Disconnected';
-            statusEl.style.borderLeftColor = '#ff6b6b';
-            startBtn.disabled = false;
-            stopBtn.disabled = true;
-        };
-
-        ws.onerror = () => {
-            statusEl.textContent = 'WebSocket error — check console';
-            statusEl.style.borderLeftColor = '#ff6b6b';
-        };
-    } catch (err) {
-        statusEl.textContent = 'Camera access denied or unavailable';
-        statusEl.style.borderLeftColor = '#ff6b6b';
-        console.error(err);
-    }
-}
-
-function stop() {
-    streaming = false;
-    if (ws) { ws.close(); ws = null; }
-    const stream = video.srcObject;
-    if (stream) stream.getTracks().forEach(t => t.stop());
-    video.srcObject = null;
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    startBtn.disabled = false;
-    stopBtn.disabled = true;
-    statusEl.textContent = 'Stopped';
-    statusEl.style.borderLeftColor = '#888';
-    document.getElementById('detCount').textContent = '0';
-    document.getElementById('ppeCount').textContent = '0';
-    document.getElementById('procMs').textContent = '0';
-}
-
-function tick() {
-    if (!streaming) return;
-    const now = Date.now();
-    if (now - lastSend >= MIN_INTERVAL) {
-        lastSend = now;
-        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-        const dataUrl = canvas.toDataURL('image/jpeg', 0.7);
-        const base64 = dataUrl.split(',')[1];
-        if (ws && ws.readyState === WebSocket.OPEN) {
-            ws.send(JSON.stringify({ frame: base64 }));
-        }
-    }
-    requestAnimationFrame(tick);
-}
-
-function render(result) {
-    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-
-    const detections = result.detections || [];
-    const persons = detections.filter(d => d.label === 'person');
-
-    ctx.lineWidth = 3;
-    ctx.font = 'bold 16px monospace';
-
-    persons.forEach(det => {
-        const [x1, y1, x2, y2] = det.bbox;
-        ctx.strokeStyle = '#00ff88';
-        ctx.strokeRect(x1, y1, x2 - x1, y2 - y1);
-        ctx.fillStyle = '#00ff88';
-        ctx.fillText(`person ${Math.round(det.confidence * 100)}%`, x1, Math.max(y1 - 8, 14));
-    });
-
-    const violations = result.ppe_violations || [];
-    violations.forEach((v, i) => {
-        ctx.fillStyle = '#ff6b6b';
-        ctx.fillText(`⚠ PPE: ${v.missing_ppe.join(', ')}`, 10, 30 + i * 26);
-    });
-
-    document.getElementById('detCount').textContent = persons.length;
-    document.getElementById('ppeCount').textContent = violations.length;
-    document.getElementById('procMs').textContent = result.processing_ms || 0;
-
-    if (violations.length > 0) {
-        statusEl.textContent = '⚠ PPE violation detected (simulated)';
-        statusEl.style.color = '#ff6b6b';
-    } else if (persons.length > 0) {
-        statusEl.textContent = 'Person detected — CV active';
-        statusEl.style.color = '#00ff88';
-    }
-}
-
-startBtn.addEventListener('click', start);
-stopBtn.addEventListener('click', stop);
-</script>
-</body>
-</html>"""
-
-
-@router.get(
-    "/webcam",
-    tags=["webcam"],
-    summary="Live webcam demo",
-    response_class=HTMLResponse,
-)
-def webcam_demo() -> HTMLResponse:
-    """Serve a simple live webcam demo page that streams frames to /ws/process."""
-    return HTMLResponse(content=_WEBCAM_HTML)
-
-
-@router.websocket("/ws/process")
-async def websocket_process(websocket: WebSocket) -> None:
-    """WebSocket endpoint: receive base64 JPEG frames, run pipeline, return detections."""
-    await websocket.accept()
-    pipeline = cast(PipelineProvider, websocket.app.state.pipeline)
-    try:
-        while True:
-            raw = await websocket.receive_text()
-            msg = json.loads(raw)
-            frame_b64 = msg.get("frame", "")
-            if not frame_b64:
-                await websocket.send_json({"error": "missing frame"})
-                continue
-
-            img_bytes = base64.b64decode(frame_b64)
-            nparr = np.frombuffer(img_bytes, np.uint8)
-            frame = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
-            if frame is None:
-                await websocket.send_json({"error": "unable to decode frame"})
-                continue
-
-            # Run CPU-bound pipeline in the detection thread pool.
-            loop = asyncio.get_event_loop()
-            result = await loop.run_in_executor(_detection_executor, pipeline.process_frame, frame)
-            await websocket.send_json(result.to_dict())
-    except WebSocketDisconnect:
-        pass
 
 
 # ---------------------------------------------------------------------------

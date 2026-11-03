@@ -15,6 +15,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.api.routes import router
+from app.api.webcam import router as webcam_router
 from app.config import settings
 from app.logging import get_logger, setup_logging
 from app.repositories.memory import (
@@ -47,6 +48,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 app = FastAPI(title=settings.app_name, version="0.1.0", lifespan=lifespan)
 
 app.include_router(router)
+app.include_router(webcam_router)
 
 # Mount the dashboard (served from app/dashboard).
 try:
@@ -89,11 +91,11 @@ async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONR
 
 
 # Public paths that do not require API key authentication.
+# /ws/people has its own WebSocket-level API key auth (see app/api/webcam.py).
 _PUBLIC_PATHS = {
     "/",
     "/health",
     "/webcam",
-    "/ws/process",
     "/docs",
     "/docs/oauth2-redirect",
     "/redoc",

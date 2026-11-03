@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from pydantic import model_validator
+from typing import Literal
+
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings
 
 
@@ -11,6 +13,10 @@ class Settings(BaseSettings):
     debug: bool = False
     demo_mode: bool = True
     detection_confidence: float = 0.5
+    detector_backend: Literal["hog", "yolo"] = "hog"
+    yolo_model: str = "yolo26n.pt"
+    yolo_device: str = "cpu"
+    yolo_image_size: int = Field(default=640, ge=128, le=1920)
     max_cameras: int = 16
     host: str = "0.0.0.0"  # noqa: S104 — intentional: service binds to all interfaces for site camera access  # nosec
     port: int = 8000
@@ -40,6 +46,15 @@ class Settings(BaseSettings):
         if self.max_cameras < 1:
             raise ValueError(  # noqa: TRY003 — validation message for configuration error
                 "MAX_CAMERAS must be at least 1"
+            )
+        if self.yolo_image_size < 128 or self.yolo_image_size > 1920:
+            raise ValueError(  # noqa: TRY003 — validation message for configuration error
+                "YOLO_IMAGE_SIZE must be between 128 and 1920"
+            )
+        valid_devices = {"cpu", "cuda", "mps", "0", "1", "2", "3"}
+        if self.yolo_device not in valid_devices:
+            raise ValueError(  # noqa: TRY003 — validation message for configuration error
+                f"YOLO_DEVICE must be one of {sorted(valid_devices)}"
             )
         return self
 
