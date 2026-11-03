@@ -336,12 +336,10 @@ def webcam_demo() -> HTMLResponse:
 
 
 @router.websocket("/ws/process")
-async def websocket_process(
-    websocket: WebSocket,
-    pipeline: PipelineProvider = Depends(get_pipeline),
-) -> None:
+async def websocket_process(websocket: WebSocket) -> None:
     """WebSocket endpoint: receive base64 JPEG frames, run pipeline, return detections."""
     await websocket.accept()
+    pipeline = cast(PipelineProvider, websocket.app.state.pipeline)
     try:
         while True:
             raw = await websocket.receive_text()
