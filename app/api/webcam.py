@@ -1,9 +1,11 @@
 """Live, person-only webcam testing over a request/response WebSocket.
 
 Phase 0 Foundation: each WebSocket connection creates a ProcessingSession
-record in the database, establishing camera/session boundaries from the
-very first release.  Track IDs and incidents will be scoped to
-(camera_id, session_id) pairs in later phases.
+record in the database, establishing camera/session boundaries.
+
+Phase 1 Tracking: detections are associated into per-camera tracks with
+stable temporary IDs.  Track state is maintained per camera and
+serialized — mutable tracking state is never shared across cameras.
 """
 
 from __future__ import annotations
@@ -34,6 +36,7 @@ from app.services.database import (
     ensure_default_camera,
     get_active_session_for_camera,
 )
+from app.services.tracking import tracking_service
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -47,8 +50,17 @@ def webcam_page() -> FileResponse:
     return FileResponse(Path(__file__).resolve().parents[1] / "dashboard" / "webcam.html")
 
 
-def detect_people(detector: BaseDetector, encoded: str) -> dict[str, Any]:
-    """Decode and detect in a worker thread; never synthesize PPE observations."""
+def detect_and_track(
+    detector: BaseDetector,
+    encoded: str,
+    camera_id: str,
+    session_id: str,
+) -> dict[str, Any]:
+    """Decode, detect, and track people in a single frame.
+
+    Runs synchronously in an executor.  Returns detections plus tracked
+    person objects with stable temporary IDs.
+    """
     if len(encoded) > ((MAX_FRAME_BYTES + 2) // 3) * 4:
         raise ValueError("Frame is too large")
     try:
@@ -63,11 +75,19 @@ def detect_people(detector: BaseDetector, encoded: str) -> dict[str, Any]:
     height, width = frame.shape[:2]
     if min(height, width) < 128 or max(height, width) > MAX_IMAGE_DIMENSION:
         raise ValueError("Use image dimensions between 128 and 1920 pixels")
+
     started = time.perf_counter()
     detections = detector.detect(frame)
+
+    # Track detections into per-camera tracks.
+    tracker = tracking_service.get_tracker(camera_id, session_id)
+    tracks = tracker.update(detections)
+
     return {
         "detections": [d.to_dict() for d in detections],
+        "tracks": [t.to_dict() for t in tracks],
         "person_count": len(detections),
+        "track_count": len(tracks),
         "processing_ms": round((time.perf_counter() - started) * 1000, 2),
         "width": width,
         "height": height,
@@ -75,19 +95,26 @@ def detect_people(detector: BaseDetector, encoded: str) -> dict[str, Any]:
     }
 
 
-def _ensure_camera_and_session() -> str:
-    """Ensure the default camera exists and create a new processing session.
+def _get_default_camera_id() -> str:
+    """Return the ID of the default webcam camera, ensuring it exists."""
+    with get_session() as db_session:
+        camera = ensure_default_camera(db_session)
+        return camera.id
+
+
+def _ensure_camera_and_session(camera_id: str) -> str:
+    """Ensure the camera exists and create a new processing session.
 
     Returns the new session ID.  Runs synchronously; call via run_in_executor.
     """
     with get_session() as db_session:
-        camera = ensure_default_camera(db_session)
+        ensure_default_camera(db_session)
         # End any previously active session for this camera (reconnect boundary).
-        active = get_active_session_for_camera(db_session, camera.id)
+        active = get_active_session_for_camera(db_session, camera_id)
         if active is not None:
             end_processing_session(db_session, active.id)
         new_session = create_processing_session(
-            db_session, camera.id, reconnect_reason="new_connection"
+            db_session, camera_id, reconnect_reason="new_connection"
         )
         return new_session.id
 
@@ -106,14 +133,24 @@ async def webcam_people(websocket: WebSocket) -> None:
 
     A ProcessingSession is created on connect and ended on disconnect,
     establishing camera/session boundaries required by the product brief.
+    Track IDs include camera_id and session_id so tracks from different
+    cameras/sessions never collide.
     """
     await websocket.accept()
     # Import lazily to reuse the existing bounded detection thread pool.
     from app.api.routes import _detection_executor
 
+    camera_id = await asyncio.get_running_loop().run_in_executor(
+        _detection_executor, _get_default_camera_id
+    )
+    # Create the processing session immediately on connect (before auth),
+    # so track IDs are always available.  Auth only gates the API key in
+    # production mode.
+    session_id = await asyncio.get_running_loop().run_in_executor(
+        _detection_executor, _ensure_camera_and_session, camera_id
+    )
     detector = None
     authenticated = settings.demo_mode
-    session_id: str | None = None
     try:
         while True:
             raw = await websocket.receive_text()
@@ -135,10 +172,6 @@ async def webcam_people(websocket: WebSocket) -> None:
                         await websocket.close(code=1008, reason="Invalid or missing API key")
                         return
                     authenticated = True
-                    # Create the processing session once authenticated.
-                    session_id = await asyncio.get_running_loop().run_in_executor(
-                        _detection_executor, _ensure_camera_and_session
-                    )
                 encoded = message.get("frame")
                 if not isinstance(encoded, str) or not encoded:
                     await websocket.send_json({"error": "Missing image frame"})
@@ -146,9 +179,13 @@ async def webcam_people(websocket: WebSocket) -> None:
                 if detector is None:
                     detector = create_person_detector()
                 result = await asyncio.get_running_loop().run_in_executor(
-                    _detection_executor, detect_people, detector, encoded
+                    _detection_executor,
+                    detect_and_track,
+                    detector,
+                    encoded,
+                    camera_id,
+                    session_id,
                 )
-                result["session_id"] = session_id
                 await websocket.send_json(result)
             except (ValueError, cv2.error) as exc:
                 await websocket.send_json({"error": str(exc)})
@@ -166,7 +203,9 @@ async def webcam_people(websocket: WebSocket) -> None:
     except WebSocketDisconnect:
         pass
     finally:
-        if session_id is not None:
-            await asyncio.get_running_loop().run_in_executor(
-                _detection_executor, _end_session, session_id
-            )
+        await asyncio.get_running_loop().run_in_executor(
+            _detection_executor, _end_session, session_id
+        )
+        # Discard the tracker for this ended session so reconnects
+        # start fresh — old sessions never inherit new people.
+        tracking_service.remove_tracker(camera_id, session_id)

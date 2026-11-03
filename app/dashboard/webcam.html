@@ -39,6 +39,7 @@
   <video id="video" autoplay playsinline muted></video>
   <div class="stats">
     <div class="stat">People in frame: <strong id="count">0</strong></div>
+    <div class="stat">Active tracks: <strong id="track-count">0</strong></div>
     <div class="stat">Session: <strong id="session">—</strong></div>
     <div class="stat">Backend: <strong id="backend">—</strong></div>
     <div class="stat">Detection: <strong id="latency">—</strong></div>
@@ -85,6 +86,8 @@ function stop(message = 'Stopped.') {
   camera.disabled = false;
   context.clearRect(0, 0, output.width, output.height);
   document.querySelector('#count').textContent = '0';
+  document.querySelector('#track-count').textContent = '0';
+  document.querySelector('#session').textContent = '—';
   document.querySelector('#latency').textContent = '—';
   document.querySelector('#backend').textContent = '—';
   document.querySelector('#fps').textContent = '—';
@@ -152,12 +155,18 @@ async function start() {
         context.fillStyle = '#67ead1';
         context.lineWidth = 3;
         context.font = 'bold 18px system-ui';
-        result.detections.forEach(d => {
-          const [x1, y1, x2, y2] = d.bbox;
+        result.tracks.forEach(t => {
+          const [x1, y1, x2, y2] = t.bbox;
+          const label = t.lifecycle === 'confirmed' ? `Person ${t.local_track_id}` : `Person ${t.local_track_id} (?)`;
+          context.strokeStyle = t.lifecycle === 'confirmed' ? '#67ead1' : '#ffb703';
+          context.fillStyle = context.strokeStyle;
+          context.lineWidth = 3;
+          context.font = 'bold 18px system-ui';
           context.strokeRect(x1, y1, x2 - x1, y2 - y1);
-          context.fillText('Person', x1, Math.max(20, y1 - 8));
+          context.fillText(label, x1, Math.max(20, y1 - 8));
         });
         document.querySelector('#count').textContent = result.person_count;
+        document.querySelector('#track-count').textContent = result.track_count;
         document.querySelector('#session').textContent = result.session_id || '—';
         document.querySelector('#backend').textContent = result.backend === 'yolo' ? 'YOLO' : 'OpenCV HOG';
         document.querySelector('#latency').textContent = `${result.processing_ms} ms`;
