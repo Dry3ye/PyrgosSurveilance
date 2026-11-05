@@ -263,6 +263,7 @@ def detect_and_track(
         "backend": settings.detector_backend,
         "pose": pose_payload,
         "pose_enabled": pose_detector is not None,
+        "session_id": session_id,
     }
 
 

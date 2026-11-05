@@ -12,9 +12,9 @@ class Settings(BaseSettings):
     app_name: str = "ObsidianSurveilance"
     debug: bool = False
     demo_mode: bool = True
-    detection_confidence: float = 0.5
+    detection_confidence: float = 0.25
     detector_backend: Literal["hog", "yolo"] = "yolo"
-    yolo_model: str = "yolov8n.pt"
+    yolo_model: str = "yolo26n.pt"
     yolo_device: str = "cpu"
     yolo_image_size: int = Field(default=640, ge=128, le=1920)
     max_cameras: int = 16

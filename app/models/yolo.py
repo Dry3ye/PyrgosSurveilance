@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import importlib
+from importlib.metadata import version
+from pathlib import Path
 from threading import Lock
 from typing import Any
 
@@ -17,7 +19,7 @@ class YOLOPersonDetector(BaseDetector):
     def __init__(
         self,
         model_path: str = "yolo26n.pt",
-        confidence_threshold: float = 0.5,
+        confidence_threshold: float = 0.25,
         device: str = "cpu",
         image_size: int = 640,
     ) -> None:
@@ -42,6 +44,14 @@ class YOLOPersonDetector(BaseDetector):
                         "(see YOLO_MODEL in .env.example for the download URL), "
                         "or set DETECTOR_BACKEND=hog to use the lightweight detector."
                     ) from exc
+                if Path(self.model_path).name.startswith("yolo26"):
+                    installed_version = version("ultralytics")
+                    major, minor = (int(part) for part in installed_version.split(".")[:2])
+                    if (major, minor) < (8, 4):
+                        raise RuntimeError(  # noqa: TRY003 — actionable dependency error
+                            "YOLO26 requires Ultralytics 8.4 or newer. "
+                            "Run: pip install -r requirements.txt"
+                        )
                 self._model = yolo_class(self.model_path)
             results = self._model.predict(
                 source=frame,

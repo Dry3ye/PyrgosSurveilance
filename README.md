@@ -19,7 +19,7 @@ graph TD
     subgraph "ObsidianSurveilance Service"
         API[FastAPI REST API]
         PIPE[Safety Pipeline]
-        DET[OpenCV HOG Person Detector]
+        DET[YOLO Person Detector]
         PPE[PPE Rule Engine]
         ZONE[Danger Zone Monitor]
     end
@@ -48,7 +48,7 @@ graph TD
 |--------|---------------|
 | `app/api/routes.py` | REST API endpoints, request validation, dependency injection |
 | `app/services/pipeline.py` | Frame processing orchestration: detect → evaluate PPE → evaluate zones |
-| `app/models/detector.py` | Detection backends: `BaseDetector` strategy, `OpenCVPersonDetector`, `PPERuleEngine` |
+| `app/models/detector.py`, `app/models/yolo.py` | Person detection backends and PPE rule engine |
 | `app/models/zones.py` | Polygon danger zones with point-in-polygon violation checks |
 | `app/repositories/memory.py` | Thread-safe in-memory repositories (alerts, cameras, pipeline provider) |
 | `app/main.py` | App wiring: logging, exception handlers, lifespan, route mounting |
@@ -105,31 +105,29 @@ Use HTTPS when accessing the service from another computer. Browsers permit
 camera access on localhost without HTTPS. The webcam is on the computer running
 the browser, so Docker needs no USB device mapping for this page.
 
-#### Detector backends
+#### Person detector
 
-**YOLO26n** is the default detector. It is a small COCO-pretrained neural
-network that detects persons and runs on CPU by default.
+**YOLO26n** is the default person detector for both the safety pipeline and
+webcam. It uses a COCO-pretrained model. `requirements.txt` includes
+Ultralytics. To download and warm the model before opening the webcam page:
 
 ```bash
 pip install -r requirements.txt
-# Download and warm the model once, before opening the webcam page:
 python -c 'from ultralytics import YOLO; import numpy as np; YOLO("yolo26n.pt").predict(np.zeros((640,640,3), dtype=np.uint8), device="cpu", verbose=False)'
 uvicorn app.main:app --host 0.0.0.0 --port 8000
 ```
 
+If you installed dependencies before this fix, rerun `pip install -r requirements.txt`
+in your virtual environment. YOLO26 requires Ultralytics
+8.4 or newer; older versions can load the weights but return incorrect classes.
+
 The first model load downloads weights and needs internet access. For offline
 use, download ahead of time and set `YOLO_MODEL` to the local model path. With
-Docker, persist/mount that model path; the supplied base Dockerfile remains
-the lightweight image. `YOLO_DEVICE=0` selects an NVIDIA GPU when a compatible
-PyTorch/CUDA installation is available. CPU is the default. `YOLO_IMAGE_SIZE=640`
-controls inference input size.
-
-To use the lightweight OpenCV HOG detector instead (no model download, no
-ultralytics dependency), set `DETECTOR_BACKEND=hog`:
-
-```bash
-DETECTOR_BACKEND=hog uvicorn app.main:app --host 0.0.0.0 --port 8000
-```
+Docker, mount a downloaded model file and set `YOLO_MODEL` to its container path,
+or allow the container to download it on first use.
+`YOLO_DEVICE=0` selects an NVIDIA GPU when a compatible PyTorch/CUDA installation
+is available. CPU is the default. `YOLO_IMAGE_SIZE=640` controls inference input
+size. Set `DETECTOR_BACKEND=hog` to use the lightweight OpenCV HOG detector.
 
 Both the safety pipeline and the person-only webcam page use the selected
 backend. This YOLO adapter returns only COCO persons; it does **not** recognize
@@ -146,7 +144,7 @@ depends on detection speed. Models are loaded per connection and predictions
 are serialized per model instance; start with one camera when testing memory use.
 
 Upstream references: [Ultralytics README and model documentation](https://github.com/ultralytics/ultralytics)
-and [licensing](https://www.ultralytics.com/license). The optional Ultralytics
+and [licensing](https://www.ultralytics.com/license). The Ultralytics
 software/model licensing is separate from this repository's MIT license; assess
 the applicable AGPL-3.0 or Enterprise terms before distributing a product.
 
@@ -167,7 +165,7 @@ Copy `.env.example` to `.env` and adjust as needed:
 | `APP_NAME` | `ObsidianSurveilance` | Service name |
 | `DEBUG` | `false` | Enable debug mode (auto-reload, verbose logging) |
 | `DEMO_MODE` | `true` | Synthesize PPE observations for demo (disable in production) |
-| `DETECTION_CONFIDENCE` | `0.5` | Person detection confidence threshold (0–1) |
+| `DETECTION_CONFIDENCE` | `0.25` | Person detection confidence threshold (0–1) |
 | `MAX_CAMERAS` | `16` | Maximum number of registered cameras |
 | `HOST` | `0.0.0.0` | Bind address |
 | `PORT` | `8000` | HTTP port |

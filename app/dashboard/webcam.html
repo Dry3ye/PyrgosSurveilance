@@ -73,7 +73,7 @@
   <div class="zone-legend" id="zone-legend"></div>
   <div class="incidents" id="incidents"></div>
   <p>For the best results, use good lighting
-    and leave space between people. The HOG fallback needs full-body views and may miss close-up,
+    and step back until most of your torso and legs are visible. The YOLO detector may miss close-up,
     overlapping, small, or side-on people. The count is for this frame, not unique visitors.</p>
   <p>Open this page at <code>http://localhost:8000/webcam</code>. Access from another computer
     requires HTTPS for browser camera permission. The camera belongs to the browser device.</p>
@@ -478,7 +478,7 @@ async function start() {
         document.querySelector('#fps').textContent = lastResponse ? (1000 / (now - lastResponse)).toFixed(1) : '—';
         lastResponse = now;
         renderIncidents(incidents);
-        status.textContent = result.person_count ? `${result.person_count} person(s) detected.` : 'No people detected. Check lighting and move into view.';
+        status.textContent = result.person_count ? `${result.person_count} person(s) detected.` : 'No people detected. Step back to show more of your body.';
         timer = setTimeout(sendFrame, 100);
       } catch { stop('Invalid response from detection service.'); }
     };
