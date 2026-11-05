@@ -1,1 +1,1 @@
-"""Business services for ObsidianSurveilance."""
+"""Business services for Pyrgos."""

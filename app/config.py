@@ -1,4 +1,4 @@
-"""Application configuration for ObsidianSurveilance."""
+"""Application configuration for Pyrgos."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from pydantic_settings import BaseSettings
 
 
 class Settings(BaseSettings):
-    app_name: str = "ObsidianSurveilance"
+    app_name: str = "Pyrgos"
     debug: bool = False
     demo_mode: bool = True
     detection_confidence: float = 0.25
@@ -26,7 +26,7 @@ class Settings(BaseSettings):
     cache_max_size: int = 1000  # max entries in frame-result cache
     api_key: str = ""  # required for production (DEMO_MODE=false)
     rate_limit_per_minute: int = 60  # requests per minute per client IP
-    database_url: str = "sqlite:///./obsidiansurveilance.db"  # persistent configuration store
+    database_url: str = "sqlite:///./pyrgos.db"  # persistent configuration store
     # Tracking settings (C01 Multi-person tracking)
     track_confirmation: int = 3  # valid observations to confirm a track
     track_gap_seconds: float = 1.0  # gap before expiring a lost track

@@ -1,4 +1,4 @@
-"""Data access repositories for ObsidianSurveilance.
+"""Data access repositories for Pyrgos.
 
 Repositories encapsulate storage access and provide thread-safe,
 testable abstractions over in-memory demo state.  In production these

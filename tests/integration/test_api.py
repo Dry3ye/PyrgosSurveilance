@@ -1,4 +1,4 @@
-"""Integration tests for the ObsidianSurveilance REST API."""
+"""Integration tests for the Pyrgos REST API."""
 
 from __future__ import annotations
 
@@ -27,7 +27,7 @@ class TestHealth:
         assert response.status_code == 200
         data = response.json()
         assert data["status"] == "ok"
-        assert data["service"] == "ObsidianSurveilance"
+        assert data["service"] == "Pyrgos"
 
 
 class TestRoot:

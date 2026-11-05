@@ -1,8 +1,8 @@
-# ObsidianSurveilance
+# Pyrgos
 
 Computer vision safety-monitoring service for construction sites.
 
-ObsidianSurveilance watches site cameras and flags:
+Pyrgos watches site cameras and flags:
 
 * **PPE violations** — workers missing hard hats, safety vests, or safety boots
 * **Danger-zone violations** — persons inside cordoned-off areas (open excavations, crane swing radii, active plant zones)
@@ -13,10 +13,10 @@ ObsidianSurveilance watches site cameras and flags:
 graph TD
     subgraph "Site Network"
         CAM[Site Cameras<br/>RTSP / IP cameras]
-        EDGE[Edge Device<br/>ObsidianSurveilance service]
+        EDGE[Edge Device<br/>Pyrgos service]
     end
 
-    subgraph "ObsidianSurveilance Service"
+    subgraph "Pyrgos Service"
         API[FastAPI REST API]
         PIPE[Safety Pipeline]
         DET[YOLO Person Detector]
@@ -61,8 +61,8 @@ graph TD
 
 ```bash
 # Clone
-git clone https://github.com/Dry3ye/ObsidianSurveilance.git
-cd ObsidianSurveilance
+git clone https://github.com/Dry3ye/Pyrgos.git
+cd Pyrgos
 
 # Create a virtualenv and install runtime dependencies
 python3 -m venv .venv
@@ -162,7 +162,7 @@ Copy `.env.example` to `.env` and adjust as needed:
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `APP_NAME` | `ObsidianSurveilance` | Service name |
+| `APP_NAME` | `Pyrgos` | Service name |
 | `DEBUG` | `false` | Enable debug mode (auto-reload, verbose logging) |
 | `DEMO_MODE` | `true` | Synthesize PPE observations for demo (disable in production) |
 | `DETECTION_CONFIDENCE` | `0.25` | Person detection confidence threshold (0–1) |
@@ -344,7 +344,7 @@ The `docker-compose.yml` mounts `./data` for persistent state and exposes port 8
 ## Project structure
 
 ```
-ObsidianSurveilance/
+Pyrgos/
 ├── app/
 │   ├── api/routes.py        # REST API endpoints
 │   ├── config.py            # Pydantic settings

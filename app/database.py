@@ -1,4 +1,4 @@
-"""Database connection and session management for ObsidianSurveilance.
+"""Database connection and session management for Pyrgos.
 
 Phase 0 Foundation: introduces a transactional relational database for
 persistent configuration (sites, cameras, processing sessions) replacing

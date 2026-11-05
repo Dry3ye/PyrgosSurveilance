@@ -1,1 +1,1 @@
-"""Integration tests for ObsidianSurveilance."""
+"""Integration tests for Pyrgos."""

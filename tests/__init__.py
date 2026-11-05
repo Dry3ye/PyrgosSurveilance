@@ -1,1 +1,1 @@
-"""Test package for ObsidianSurveilance."""
+"""Test package for Pyrgos."""

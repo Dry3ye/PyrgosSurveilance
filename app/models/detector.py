@@ -1,6 +1,6 @@
 """Person and PPE detection backbone.
 
-ObsidianSurveilance plugs into any object-detection backend.  This module
+Pyrgos plugs into any object-detection backend.  This module
 provides:
 
 * :class:`BaseDetector` - the abstract detection interface

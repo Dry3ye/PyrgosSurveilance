@@ -1,4 +1,4 @@
-"""Load test script for ObsidianSurveilance.
+"""Load test script for Pyrgos.
 
 Usage:
 

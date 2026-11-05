@@ -1,5 +1,5 @@
 [project]
-name = "obsidiansurveilance"
+name = "pyrgos"
 version = "0.1.0"
 description = "Computer vision safety-monitoring service for construction sites"
 requires-python = ">=3.11"

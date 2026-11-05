@@ -1,4 +1,4 @@
-"""Structured JSON logging for ObsidianSurveilance.
+"""Structured JSON logging for Pyrgos.
 
 All application logs are emitted as JSON objects, which makes them
 straightforward to ingest with log collectors (Fluent Bit, Vector, CloudWatch,

@@ -6,7 +6,7 @@ Accepted
 
 ## Context
 
-ObsidianSurveilance needs to detect people in construction site camera frames to evaluate PPE and danger-zone violations. The detection backend must run on CPU-only edge devices without requiring a GPU or large model downloads.
+Pyrgos needs to detect people in construction site camera frames to evaluate PPE and danger-zone violations. The detection backend must run on CPU-only edge devices without requiring a GPU or large model downloads.
 
 ## Decision
 

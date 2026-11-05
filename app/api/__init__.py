@@ -1,1 +1,1 @@
-"""REST API for ObsidianSurveilance."""
+"""REST API for Pyrgos."""
