@@ -6,7 +6,7 @@ Accepted
 
 ## Context
 
-ObsidianSurveilance is a single deployment unit running on site edge devices. The team needs to iterate quickly on detection logic, API endpoints, and zone rules without the operational complexity of distributed services.
+Pyrgos is a single deployment unit running on site edge devices. The team needs to iterate quickly on detection logic, API endpoints, and zone rules without the operational complexity of distributed services.
 
 ## Decision
 

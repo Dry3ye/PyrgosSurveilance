@@ -1,4 +1,4 @@
-# Contributing to ObsidianSurveilance
+# Contributing to Pyrgos
 
 Thank you for considering a contribution! This guide explains how to set up, develop, test, and submit changes.
 
@@ -14,8 +14,8 @@ Thank you for considering a contribution! This guide explains how to set up, dev
 
 ```bash
 # Clone the repository
-git clone https://github.com/Dry3ye/ObsidianSurveilance.git
-cd ObsidianSurveilance
+git clone https://github.com/Dry3ye/Pyrgos.git
+cd Pyrgos
 
 # Create and activate a virtualenv
 python3 -m venv .venv

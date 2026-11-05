@@ -1,4 +1,4 @@
-"""Shared pytest fixtures for ObsidianSurveilance tests."""
+"""Shared pytest fixtures for Pyrgos tests."""
 
 from __future__ import annotations
 

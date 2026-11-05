@@ -137,4 +137,4 @@ jobs:
         with:
           context: .
           load: true
-          tags: obsidiansurveilance:ci
+          tags: pyrgos:ci

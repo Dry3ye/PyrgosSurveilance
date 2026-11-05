@@ -1,4 +1,4 @@
-"""REST API routes for ObsidianSurveilance.
+"""REST API routes for Pyrgos.
 
 Endpoints
 ---------

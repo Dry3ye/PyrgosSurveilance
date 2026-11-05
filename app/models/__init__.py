@@ -1,1 +1,1 @@
-"""Detection models for ObsidianSurveilance."""
+"""Detection models for Pyrgos."""

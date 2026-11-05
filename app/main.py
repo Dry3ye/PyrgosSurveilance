@@ -1,4 +1,4 @@
-"""ObsidianSurveilance application entry point.
+"""Pyrgos application entry point.
 
 Configures structured logging, global exception handling, API routing,
 application lifespan (startup/shutdown), and health checks.
@@ -26,7 +26,7 @@ from app.repositories.memory import (
 )
 from app.services.database import ensure_default_camera
 
-logger = get_logger("obsidiansurveilance")
+logger = get_logger("pyrgos")
 
 
 @asynccontextmanager

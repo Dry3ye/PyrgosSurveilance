@@ -1,1 +1,1 @@
-"""Unit tests for ObsidianSurveilance."""
+"""Unit tests for Pyrgos."""
