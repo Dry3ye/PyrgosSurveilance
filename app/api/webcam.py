@@ -36,7 +36,9 @@ from fastapi.responses import FileResponse
 from app.config import settings
 from app.database import get_session
 from app.models.db import ZoneCondition
-from app.models.detector import BaseDetector
+from app.models.detector import BaseDetector, Detection
+from app.models.pose import PoseResult
+from app.models.pose_detector import PoseDetector, create_pose_detector
 from app.models.yolo import create_person_detector
 from app.services.database import (
     create_processing_session,
@@ -118,13 +120,63 @@ def _process_incident_changes(
     return incident_summaries
 
 
+def _iou(a: tuple[int, int, int, int], b: tuple[int, int, int, int]) -> float:
+    """Intersection-over-union of two bounding boxes (x1, y1, x2, y2)."""
+    x1 = max(a[0], b[0])
+    y1 = max(a[1], b[1])
+    x2 = min(a[2], b[2])
+    y2 = min(a[3], b[3])
+    inter = max(0, x2 - x1) * max(0, y2 - y1)
+    if inter <= 0:
+        return 0.0
+    area_a = (a[2] - a[0]) * (a[3] - a[1])
+    area_b = (b[2] - b[0]) * (b[3] - b[1])
+    return inter / float(area_a + area_b - inter)
+
+
+def _match_pose_to_tracks(
+    pose_results: list[PoseResult],
+    tracks: list[Any],
+) -> dict[str, PoseResult]:
+    """Match pose results to tracks by bounding-box IoU.
+
+    Returns a mapping of track_id -> PoseResult for the best match above
+    a 0.3 IoU threshold.
+    """
+    matched: dict[str, PoseResult] = {}
+    used_pose = set()
+    for track in tracks:
+        tbbox = track.bbox
+        if tbbox is None:
+            continue
+        best_iou = 0.3
+        best_pose: PoseResult | None = None
+        best_idx = -1
+        for idx, result in enumerate(pose_results):
+            if idx in used_pose or result.person_bbox is None:
+                continue
+            iou = _iou(tbbox, result.person_bbox)
+            if iou > best_iou:
+                best_iou = iou
+                best_pose = result
+                best_idx = idx
+        if best_pose is not None:
+            matched[track.track_id] = best_pose
+            used_pose.add(best_idx)
+    return matched
+
+
 def detect_and_track(
     detector: BaseDetector,
     encoded: str,
     camera_id: str,
     session_id: str,
+    pose_detector: PoseDetector | None = None,
 ) -> dict[str, Any]:
     """Decode, detect, track, and evaluate zones for a single frame.
+
+    Optionally runs pose estimation alongside person detection and matches
+    pose results to tracks for skeleton / head-movement / gesture overlay.
 
     Runs synchronously in an executor.  Returns detections, tracks, and
     incidents with condition lifecycle state.
@@ -146,10 +198,30 @@ def detect_and_track(
 
     started = time.perf_counter()
     detections = detector.detect(frame)
+    person_count = len(detections)
 
     # Track detections into per-camera tracks.
     tracker = tracking_service.get_tracker(camera_id, session_id)
     tracks = tracker.update(detections)
+
+    # Optional pose estimation.
+    pose_by_track: dict[str, PoseResult] = {}
+    if pose_detector is not None:
+        pose_results = pose_detector.estimator.estimate(frame)
+        pose_by_track = _match_pose_to_tracks(pose_results, tracks)
+        # Merge pose-derived event detections into the tracking pipeline.
+        for result in pose_results:
+            if result.person_bbox is None:
+                continue
+            x1, y1, x2, y2 = result.person_bbox
+            if result.fall_risk:
+                detections.append(Detection("fall_risk", 0.9, x1, y1, x2, y2))
+            if result.posture == "slouching":
+                detections.append(Detection("posture_slouching", 0.8, x1, y1, x2, y2))
+            elif result.posture == "bending":
+                detections.append(Detection("posture_bending", 0.8, x1, y1, x2, y2))
+            if "raised_hand" in result.gestures:
+                detections.append(Detection("gesture_raised_hand", 0.85, x1, y1, x2, y2))
 
     # Evaluate tracks against zones.
     with get_session() as db_session:
@@ -161,17 +233,36 @@ def detect_and_track(
     # Apply condition changes to incidents.
     incidents = _process_incident_changes(camera_id, changes)
 
+    # Build pose payload keyed by track_id.
+    pose_payload: dict[str, dict[str, Any]] = {}
+    for track_id, result in pose_by_track.items():
+        pose_payload[track_id] = {
+            "keypoints": [
+                [lm.x, lm.y, lm.z, lm.visibility] if lm else None for lm in result.pose_landmarks
+            ],
+            "head_yaw": result.head_yaw,
+            "head_pitch": result.head_pitch,
+            "head_roll": result.head_roll,
+            "torso_angle": result.torso_angle,
+            "fall_risk": result.fall_risk,
+            "posture": result.posture,
+            "gestures": result.gestures,
+            "bbox": result.person_bbox,
+        }
+
     return {
         "detections": [d.to_dict() for d in detections],
         "tracks": [t.to_dict() for t in tracks],
         "incidents": incidents,
-        "person_count": len(detections),
+        "person_count": person_count,
         "track_count": len(tracks),
         "incident_count": len(incidents),
         "processing_ms": round((time.perf_counter() - started) * 1000, 2),
         "width": width,
         "height": height,
         "backend": settings.detector_backend,
+        "pose": pose_payload,
+        "pose_enabled": pose_detector is not None,
     }
 
 
@@ -230,6 +321,7 @@ async def webcam_people(websocket: WebSocket) -> None:
         _detection_executor, _ensure_camera_and_session, camera_id
     )
     detector = None
+    pose_detector = None
     authenticated = settings.demo_mode
     try:
         while True:
@@ -258,6 +350,8 @@ async def webcam_people(websocket: WebSocket) -> None:
                     continue
                 if detector is None:
                     detector = create_person_detector()
+                if pose_detector is None and settings.pose_enabled:
+                    pose_detector = create_pose_detector()
                 result = await asyncio.get_running_loop().run_in_executor(
                     _detection_executor,
                     detect_and_track,
@@ -265,6 +359,7 @@ async def webcam_people(websocket: WebSocket) -> None:
                     encoded,
                     camera_id,
                     session_id,
+                    pose_detector,
                 )
                 await websocket.send_json(result)
             except (ValueError, cv2.error) as exc:
@@ -284,6 +379,8 @@ async def webcam_people(websocket: WebSocket) -> None:
     except WebSocketDisconnect:
         pass
     finally:
+        if pose_detector is not None:
+            pose_detector.close()
         await asyncio.get_running_loop().run_in_executor(
             _detection_executor, _end_session, session_id
         )

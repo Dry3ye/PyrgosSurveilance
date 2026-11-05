@@ -33,15 +33,24 @@
     .incident.pending_confirmation .condition { color: #ffb703; }
     .incident.active .condition { color: #ef476f; }
     .incident.pending_clearance .condition { color: #feca57; }
+  /* Pose / skeleton styling */
+  .skeleton-line { stroke: #00ff88; stroke-width: 2; stroke-linecap: round; }
+  .joint-fill { fill: #00ff88; }
+  .head-arrow { fill: #ff6b6b; stroke: #ff6b6b; stroke-width: 2; }
+  .pose-badge { background: rgba(0, 255, 136, 0.9); color: #101820; padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: bold; margin-top: 2px; display: inline-block; }
+  .pose-badge.fall { background: rgba(239, 71, 111, 0.9); color: #fff; }
+  .pose-badge.slouch { background: rgba(254, 202, 87, 0.9); color: #101820; }
+  .gesture-label { background: rgba(103, 234, 209, 0.9); color: #101820; padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: bold; margin-top: 2px; display: inline-block; }
+  .stat.pose { font-size: 13px; }
   </style>
 </head>
 <body>
 <main>
-  <h1>Live people detection</h1>
-  <p>Start your webcam, then walk into view. Each detected person gets a box.
-    Zones are drawn as translucent overlays; dwell timers appear when a person
-    lingers inside a danger zone. This test uses real person detection and does
-    not generate PPE observations.</p>
+  <h1>Live people detection + pose</h1>
+  <p>Start your webcam, then walk into view. Each detected person gets a box
+    with a stickman skeleton overlay, head-direction arrow, and pose badges
+    (gestures, posture, fall risk). Zones are drawn as translucent overlays;
+    dwell timers appear when a person lingers inside a danger zone.</p>
   <div class="controls">
     <label>Camera <select id="camera"><option value="">Default camera</option></select></label>
     <label>API key <input id="key" type="password" autocomplete="off" placeholder="Only needed outside demo mode"></label>
@@ -57,6 +66,7 @@
     <div class="stat">Active incidents: <strong id="incident-count">0</strong></div>
     <div class="stat">Session: <strong id="session">—</strong></div>
     <div class="stat">Backend: <strong id="backend">—</strong></div>
+    <div class="stat pose">Pose: <strong id="pose-enabled">—</strong></div>
     <div class="stat">Detection: <strong id="latency">—</strong></div>
     <div class="stat">Analysed frames/sec: <strong id="fps">—</strong></div>
   </div>
@@ -236,6 +246,120 @@ function drawDwellTimers(tracks, incidents) {
   });
 }
 
+// ------------------------------------------------------------------
+// Pose / skeleton drawing
+// ------------------------------------------------------------------
+
+// MediaPipe Pose landmark indices used for stickman connections.
+const POSE_CONNECTIONS = [
+  [0, 11], [0, 12],        // nose to shoulders
+  [11, 12],                // shoulder to shoulder
+  [11, 23], [12, 24], [23, 24],  // torso
+  [11, 13], [13, 15],      // left arm
+  [12, 14], [14, 16],      // right arm
+  [23, 25], [25, 27],      // left leg
+  [24, 26], [26, 28],      // right leg
+];
+
+function drawSkeleton(keypoints, width, height, minVisibility = 0.3) {
+  if (!keypoints) return;
+  context.save();
+  context.lineWidth = 2;
+  context.strokeStyle = '#00ff88';
+  context.fillStyle = '#00ff88';
+  // Draw connections (limbs).
+  POSE_CONNECTIONS.forEach(([i, j]) => {
+    const a = keypoints[i];
+    const b = keypoints[j];
+    if (!a || !b || a[3] < minVisibility || b[3] < minVisibility) return;
+    context.beginPath();
+    context.moveTo(a[0] * width, a[1] * height);
+    context.lineTo(b[0] * width, b[1] * height);
+    context.stroke();
+  });
+  // Draw joints.
+  keypoints.forEach((p, idx) => {
+    if (!p || p[3] < minVisibility) return;
+    context.beginPath();
+    context.arc(p[0] * width, p[1] * height, 4, 0, Math.PI * 2);
+    context.fill();
+  });
+  context.restore();
+}
+
+function drawHeadDirection(cx, cy, yaw, pitch, roll, width, height) {
+  // Arrow length proportional to frame size; yaw/pitch steer the direction.
+  const len = Math.min(width, height) * 0.08;
+  // Convert degrees to radians; image y increases downward so pitch negates.
+  const yawRad = (yaw * Math.PI) / 180;
+  const pitchRad = (pitch * Math.PI) / 180;
+  const dx = Math.sin(yawRad) * Math.cos(pitchRad) * len;
+  const dy = Math.sin(pitchRad) * Math.cos(yawRad) * len;
+  context.save();
+  context.fillStyle = '#ff6b6b';
+  context.beginPath();
+  context.moveTo(cx, cy);
+  context.lineTo(cx + dx, cy + dy);
+  context.lineTo(cx + dy * 0.3, cy - dx * 0.3);
+  context.lineTo(cx - dy * 0.3, cy + dx * 0.3);
+  context.closePath();
+  context.fill();
+  context.restore();
+}
+
+function drawPoseBadge(x, y, text, kind = '') {
+  context.save();
+  context.fillStyle = kind === 'fall' ? '#ef476f' : kind === 'slouch' ? '#feca57' : '#00ff88';
+  context.font = 'bold 11px system-ui';
+  const metrics = context.measureText(text);
+  const pad = 4;
+  context.fillRect(x - pad, y - metrics.actualBoundingBoxAscent - pad, metrics.width + pad * 2, metrics.actualBoundingBoxAscent + metrics.actualBoundingBoxDescent + pad * 2);
+  context.fillStyle = kind === 'fall' ? '#fff' : '#101820';
+  context.fillText(text, x, y);
+  context.restore();
+}
+
+function drawPoseOverlays(trackId, pose, bbox) {
+  if (!pose || !bbox) return;
+  const [x1, y1, x2, y2] = bbox;
+  const cx = (x1 + x2) / 2;
+  const cy = y1 - 10;
+
+  // Head direction arrow above the head.
+  if (pose.head_yaw !== 0 || pose.head_pitch !== 0) {
+    drawHeadDirection(cx, cy, pose.head_yaw, pose.head_pitch, pose.head_roll);
+  }
+
+  // Badges.
+  let by = y1 - 30;
+  if (pose.fall_risk) {
+    drawPoseBadge(cx, by, 'FALL RISK', 'fall');
+    by -= 16;
+  }
+  if (pose.posture === 'slouching') {
+    drawPoseBadge(cx, by, 'SLOUCHING', 'slouch');
+    by -= 16;
+  } else if (pose.posture === 'bending') {
+    drawPoseBadge(cx, by, 'BENDING', 'slouch');
+    by -= 16;
+  }
+  pose.gestures.forEach(g => {
+    drawPoseBadge(cx, by, g.toUpperCase().replace('_', ' '));
+    by -= 16;
+  });
+}
+
+function drawAllPose(tracks, posePayload, width, height) {
+  tracks.forEach(t => {
+    const pose = posePayload[t.track_id];
+    if (!pose) return;
+    // Draw skeleton using pose keypoints in normalized 0-1 coords.
+    drawSkeleton(pose.keypoints, width, height);
+    // Draw head direction + badges using track bbox in pixels.
+    drawPoseOverlays(t.track_id, pose, t.bbox);
+  });
+}
+
 function stop(message = 'Stopped.') {
   generation++;
   running = false;
@@ -337,8 +461,13 @@ async function start() {
           context.strokeRect(x1, y1, x2 - x1, y2 - y1);
           context.fillText(label, x1, Math.max(20, y1 - 8));
         });
+        // Draw pose overlays (skeleton, head direction, badges) on top of tracks.
+        if (result.pose_enabled && result.pose) {
+          drawAllPose(result.tracks, result.pose, result.width, result.height);
+        }
         // Draw dwell timer overlays on top of tracks.
         drawDwellTimers(result.tracks, incidents);
+        document.querySelector('#pose-enabled').textContent = result.pose_enabled ? 'on' : 'off';
         document.querySelector('#count').textContent = result.person_count;
         document.querySelector('#track-count').textContent = result.track_count;
         document.querySelector('#incident-count').textContent = incidents.filter(i => i.condition_state === 'active').length;

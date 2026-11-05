@@ -36,6 +36,16 @@ class Settings(BaseSettings):
     zone_confirmation_seconds: float = 2.0  # dwell duration before incident
     zone_exit_confirmation_seconds: float = 1.0  # dwell duration to clear
 
+    # Pose estimation settings (C03 Pose estimation: skeleton, head movement, gestures, falls)
+    pose_enabled: bool = True
+    pose_model_complexity: int = 1  # 0=lite, 1=full, 2=heavy
+    pose_min_detection_confidence: float = 0.5
+    pose_min_tracking_confidence: float = 0.5
+    pose_enable_face_mesh: bool = True  # head pose / gaze
+    pose_enable_hands: bool = True  # gestures
+    fall_torso_angle_threshold: float = 45.0  # degrees from vertical = fall risk
+    posture_slouch_threshold: float = 20.0  # degrees from vertical = slouching
+
     class Config:
         env_file = ".env"
         env_file_encoding = "utf-8"
