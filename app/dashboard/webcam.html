@@ -92,7 +92,64 @@ const status = document.querySelector('#status');
 const zoneLegend = document.querySelector('#zone-legend');
 const incidentsEl = document.querySelector('#incidents');
 let stream = null, socket = null, timer = null, starting = false, running = false;
+let waitingForDetection = false;
 let generation = 0, lastResponse = 0;
+
+async function listCameras() {
+  if (!navigator.mediaDevices?.enumerateDevices) return;
+  const selected = cameraSelect.value;
+  const devices = await navigator.mediaDevices.enumerateDevices();
+  cameraSelect.replaceChildren(new Option('Default camera', ''));
+  devices.filter(device => device.kind === 'videoinput').forEach((device, index) => {
+    cameraSelect.add(new Option(device.label || `Camera ${index + 1}`, device.deviceId));
+  });
+  if ([...cameraSelect.options].some(option => option.value === selected)) {
+    cameraSelect.value = selected;
+  }
+}
+
+async function requestCamera(constraints) {
+  let timeoutId;
+  let abandoned = false;
+  const pending = navigator.mediaDevices.getUserMedia(constraints);
+  // The browser can resolve the permission prompt after our timeout or a Stop click.
+  pending.then(media => {
+    if (abandoned) media.getTracks().forEach(track => track.stop());
+  }, () => {});
+  try {
+    return await Promise.race([
+      pending,
+      new Promise((_, reject) => {
+        timeoutId = setTimeout(() => reject(new Error(
+          'Camera permission timed out. Check the browser permission prompt, then try again.'
+        )), 20000);
+      }),
+    ]);
+  } catch (error) {
+    abandoned = true;
+    throw error;
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
+function cameraErrorMessage(error) {
+  switch (error.name) {
+    case 'NotAllowedError':
+    case 'PermissionDeniedError':
+      return 'Camera permission denied. Allow camera access for this site in your browser, then try again.';
+    case 'NotFoundError':
+    case 'DevicesNotFoundError':
+      return 'No camera was found. Connect a camera and try again.';
+    case 'NotReadableError':
+    case 'TrackStartError':
+      return 'The camera could not start. Close other apps using it, then try again.';
+    case 'OverconstrainedError':
+      return 'The selected camera is unavailable. Choose Default camera and try again.';
+    default:
+      return `Unable to start webcam: ${error.message || error.name || 'Unknown camera error.'}`;
+  }
+}
 
 // Zone state: fetched from GET /zones, keyed by zone_id.
 let zones = [];
@@ -101,7 +158,7 @@ const zoneHue = 130; // start hue for auto-assigned zone colours
 
 // Frontend dwell timers: track_id -> { zone_id, entered_at, zone }.
 // Mirrors the backend condition lifecycle so the UI can show countdowns.
-const dwellTimers = {};
+let dwellTimers = {};
 
 // Persistent incident summaries from the WebSocket.
 let incidents = [];
@@ -320,7 +377,7 @@ function drawPoseBadge(x, y, text, kind = '') {
   context.restore();
 }
 
-function drawPoseOverlays(trackId, pose, bbox) {
+function drawPoseOverlays(trackId, pose, bbox, width, height) {
   if (!pose || !bbox) return;
   const [x1, y1, x2, y2] = bbox;
   const cx = (x1 + x2) / 2;
@@ -328,7 +385,7 @@ function drawPoseOverlays(trackId, pose, bbox) {
 
   // Head direction arrow above the head.
   if (pose.head_yaw !== 0 || pose.head_pitch !== 0) {
-    drawHeadDirection(cx, cy, pose.head_yaw, pose.head_pitch, pose.head_roll);
+    drawHeadDirection(cx, cy, pose.head_yaw, pose.head_pitch, pose.head_roll, width, height);
   }
 
   // Badges.
@@ -357,7 +414,7 @@ function drawAllPose(tracks, posePayload, width, height) {
     // Draw skeleton using pose keypoints in normalized 0-1 coords.
     drawSkeleton(pose.keypoints, width, height);
     // Draw head direction + badges using track bbox in pixels.
-    drawPoseOverlays(t.track_id, pose, t.bbox);
+    drawPoseOverlays(t.track_id, pose, t.bbox, width, height);
   });
 }
 
@@ -365,6 +422,7 @@ function stop(message = 'Stopped.') {
   generation++;
   running = false;
   starting = false;
+  waitingForDetection = false;
   clearTimeout(timer);
   if (socket) { socket.onclose = null; socket.close(); socket = null; }
   if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
@@ -396,6 +454,14 @@ function sendFrame() {
   timer = setTimeout(() => stop('Detection timed out. Download the model first, then reconnect.'), 60000);
 }
 
+function drawLocalPreview(session) {
+  if (session !== generation || !waitingForDetection) return;
+  if (video.videoWidth && video.videoHeight) {
+    context.drawImage(video, 0, 0, output.width, output.height);
+  }
+  requestAnimationFrame(() => drawLocalPreview(session));
+}
+
 async function start() {
   if (starting || running) return;
   if (!navigator.mediaDevices?.getUserMedia) {
@@ -409,23 +475,41 @@ async function start() {
   cameraSelect.disabled = true;
   status.textContent = 'Requesting camera permission…';
   try {
-    const media = await navigator.mediaDevices.getUserMedia({ audio: false, video: {
+    const media = await requestCamera({ audio: false, video: {
       width: { ideal: 960 }, height: { ideal: 540 },
       ...(cameraSelect.value ? { deviceId: { exact: cameraSelect.value } } : {}),
     }});
     if (session !== generation) { media.getTracks().forEach(t => t.stop()); return; }
     stream = media;
     video.srcObject = stream;
-    await video.play();
+    status.textContent = 'Starting camera preview…';
+    let previewTimeout;
+    try {
+      await Promise.race([
+        video.play(),
+        new Promise((_, reject) => {
+          previewTimeout = setTimeout(() => reject(new Error(
+            'Camera preview timed out. Check that the camera is working in another app.'
+          )), 15000);
+        }),
+      ]);
+    } finally {
+      clearTimeout(previewTimeout);
+    }
     if (session !== generation) return;
+    if (!video.videoWidth || !video.videoHeight) {
+      throw new Error('The camera opened but did not provide a video frame.');
+    }
     const scale = Math.min(1, 960 / Math.max(video.videoWidth, video.videoHeight));
     capture.width = Math.round(video.videoWidth * scale);
     capture.height = Math.round(video.videoHeight * scale);
     output.width = capture.width;
     output.height = capture.height;
+    waitingForDetection = true;
+    requestAnimationFrame(() => drawLocalPreview(session));
     await fetchZones();
     listCameras().catch(() => {});
-    status.textContent = 'Connecting to detection service…';
+    status.textContent = 'Camera ready. Connecting to detection service…';
     socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/people`);
     timer = setTimeout(() => stop('Connection timed out. Check the service and try again.'), 15000);
     socket.onopen = () => {
@@ -433,7 +517,7 @@ async function start() {
       starting = false;
       running = true;
       lastResponse = 0;
-      status.textContent = 'Detecting people…';
+      status.textContent = 'Camera ready. Waiting for the first detection…';
       sendFrame();
     };
     socket.onmessage = event => {
@@ -441,6 +525,7 @@ async function start() {
       try {
         const result = JSON.parse(event.data);
         if (result.error) { stop(result.error); return; }
+        waitingForDetection = false;
         // Draw the exact frame analysed by the server, keeping boxes aligned.
         context.drawImage(capture, 0, 0);
         // Draw zone polygons first (behind tracks).
@@ -489,7 +574,7 @@ async function start() {
       if (session === generation) stop('Camera disconnected. Select a camera and start again.');
     });
   } catch (error) {
-    if (session === generation) stop(`Unable to start webcam: ${error.message}`);
+    if (session === generation) stop(cameraErrorMessage(error));
   }
 }
 
