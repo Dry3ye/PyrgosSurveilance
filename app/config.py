@@ -35,6 +35,9 @@ class Settings(BaseSettings):
     # Zone / dwell settings (C02 Restricted areas and intrusion detection)
     zone_confirmation_seconds: float = 2.0  # dwell duration before incident
     zone_exit_confirmation_seconds: float = 1.0  # dwell duration to clear
+    # Longest allowed gap between usable observations before the coverage is
+    # interrupted.  Dwell and clearance never span a longer gap.
+    observation_max_gap_seconds: float = 1.0
 
     # Pose estimation settings (C03 Pose estimation: skeleton, head movement, gestures, falls)
     pose_enabled: bool = True
@@ -90,6 +93,10 @@ class Settings(BaseSettings):
         if self.zone_confirmation_seconds < 0:
             raise ValueError(  # noqa: TRY003 — validation message for configuration error
                 "ZONE_CONFIRMATION_SECONDS must not be negative"
+            )
+        if self.observation_max_gap_seconds <= 0:
+            raise ValueError(  # noqa: TRY003 — validation message for configuration error
+                "OBSERVATION_MAX_GAP_SECONDS must be positive"
             )
         if self.zone_exit_confirmation_seconds < 0:
             raise ValueError(  # noqa: TRY003 — validation message for configuration error

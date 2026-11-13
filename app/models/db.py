@@ -181,9 +181,12 @@ class IncidentReviewState(PyEnum):
 class Zone(DbBase):
     """A polygonal danger zone belonging to a camera.
 
-    Polygon coordinates are normalized to 0-1 relative to source dimensions,
-    so zones survive resolution changes.  Floor-contact approximation uses
-    the bottom-centre of a person's bounding box.
+    Polygon vertices are in pixels of the *reference frame* given by
+    ``reference_width`` x ``reference_height``.  Zones without reference
+    dimensions are legacy: webcam evaluation compares them with raw frame
+    pixels, while RTSP and replay treat them as uncalibrated.  See
+    ``app/services/geometry.py``.  Floor contact uses the bottom-centre of a
+    person's bounding box.
     """
 
     __tablename__ = "zones"
@@ -192,8 +195,11 @@ class Zone(DbBase):
     zone_id: Mapped[str] = mapped_column(String(64), unique=True, index=True, nullable=False)
     camera_id: Mapped[str] = mapped_column(String(64), ForeignKey("cameras.id"), nullable=False)
     name: Mapped[str] = mapped_column(String(200), nullable=False)
-    # Normalized polygon: list of [x, y] pairs in [0, 1].
+    # Pixel polygon in the reference frame: list of [x, y] pairs.
     polygon_json: Mapped[str] = mapped_column(Text, nullable=False)
+    # Reference frame the polygon was drawn on.  Both are NULL for legacy zones.
+    reference_width: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    reference_height: Mapped[int | None] = mapped_column(Integer, nullable=True)
     severity: Mapped[str] = mapped_column(String(16), default="high", nullable=False)
     confirmation_duration_seconds: Mapped[float] = mapped_column(default=2.0, nullable=False)
     active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
@@ -222,6 +228,16 @@ class Zone(DbBase):
             "camera_id": self.camera_id,
             "name": self.name,
             "polygon": json.loads(self.polygon_json),
+            "reference": (
+                {"width": self.reference_width, "height": self.reference_height}
+                if self.reference_width is not None and self.reference_height is not None
+                else None
+            ),
+            "geometry_status": (
+                "calibrated"
+                if self.reference_width is not None and self.reference_height is not None
+                else "uncalibrated"
+            ),
             "severity": self.severity,
             "confirmation_duration_seconds": self.confirmation_duration_seconds,
             "active": self.active,
@@ -277,4 +293,5 @@ class Incident(DbBase):
             "ended_at": self.ended_at.isoformat() if self.ended_at else None,
             "duration_seconds": self.duration_seconds,
             "coverage_gaps": json.loads(self.coverage_gaps) if self.coverage_gaps else None,
+            "interrupted": bool(self.coverage_gaps and json.loads(self.coverage_gaps)),
         }

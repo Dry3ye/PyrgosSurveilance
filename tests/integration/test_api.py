@@ -249,3 +249,50 @@ class TestApiKeyAuth:
         """Demo mode (default) does not require API key."""
         response = client.get("/cameras")
         assert response.status_code == 200
+
+
+class TestZoneReferenceContract:
+    """Reference dimensions are optional, but must be given together."""
+
+    def _body(self, **extra: object) -> dict:
+        body: dict = {
+            "zone_id": "zone-ref",
+            "name": "Reference zone",
+            "polygon": [[80, 36], [256, 36], [256, 144], [80, 144]],
+        }
+        body.update(extra)
+        return body
+
+    def test_zone_with_reference_is_calibrated(self, client: TestClient) -> None:
+        response = client.post("/zones", json=self._body(reference_width=640, reference_height=360))
+        assert response.status_code == 201
+        data = response.json()
+        assert data["reference"] == {"width": 640, "height": 360}
+        assert data["geometry_status"] == "calibrated"
+        listed = client.get("/zones").json()[0]
+        assert listed["reference"] == {"width": 640, "height": 360}
+
+    def test_legacy_zone_is_uncalibrated(self, client: TestClient) -> None:
+        data = client.post("/zones", json=self._body()).json()
+        assert data["reference"] is None
+        assert data["geometry_status"] == "uncalibrated"
+
+    def test_width_without_height_rejected(self, client: TestClient) -> None:
+        response = client.post("/zones", json=self._body(reference_width=640))
+        assert response.status_code == 422
+
+    def test_non_positive_reference_rejected(self, client: TestClient) -> None:
+        response = client.post("/zones", json=self._body(reference_width=0, reference_height=360))
+        assert response.status_code == 422
+
+    def test_vertex_outside_reference_rejected(self, client: TestClient) -> None:
+        response = client.post(
+            "/zones",
+            json=self._body(
+                polygon=[[80, 36], [700, 36], [256, 144]],
+                reference_width=640,
+                reference_height=360,
+            ),
+        )
+        assert response.status_code == 422
+        assert "outside" in response.json()["error"]

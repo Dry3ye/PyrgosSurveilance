@@ -117,8 +117,21 @@ class ZoneIn(BaseModel):
     name: str = Field(..., examples=["Open excavation"])
     polygon: list[list[float]] = Field(
         ...,
-        examples=[[[0.1, 0.1], [0.4, 0.1], [0.4, 0.4], [0.1, 0.4]]],
-        description="Polygon coordinates (pixels or normalized 0-1) relative to source dimensions",
+        examples=[[[80, 36], [256, 36], [256, 144], [80, 144]]],
+        description=(
+            "Polygon vertices in pixels of the reference frame given by "
+            "reference_width x reference_height.  Must lie inside that frame."
+        ),
+    )
+    reference_width: int | None = Field(
+        None,
+        examples=[640],
+        description="Width in pixels of the frame the polygon was drawn on.  Give with reference_height.",
+    )
+    reference_height: int | None = Field(
+        None,
+        examples=[360],
+        description="Height in pixels of the frame the polygon was drawn on.  Give with reference_width.",
     )
     severity: str = Field("high", examples=["high"])
     active: bool = True
@@ -145,6 +158,8 @@ class ZoneOut(BaseModel):
     camera_id: str
     name: str
     polygon: list[list[float]]
+    reference: dict[str, int] | None = None
+    geometry_status: str
     severity: str
     confirmation_duration_seconds: float
     active: bool
@@ -335,10 +350,15 @@ def list_zones_api(
     status_code=status.HTTP_201_CREATED,
     summary="Create a danger zone",
     description=(
-        "Register a polygonal danger zone on the image plane.  Polygon "
-        "coordinates are normalized to 0-1 relative to source dimensions. "
-        "Persons whose bottom-centre enters an active zone trigger a "
-        "dwell-based incident after the configured duration."
+        "Register a polygonal danger zone.  Polygon vertices are pixels of the "
+        "reference frame (reference_width x reference_height).  Send both reference "
+        "dimensions or neither; without them the zone is uncalibrated.  Webcam "
+        "evaluation compares legacy zones with raw frame pixels.  RTSP and replay "
+        "need reference dimensions, and an uncalibrated zone produces no decisions. "
+        "Zones are suspended when the frame aspect ratio changes.  Moving the camera "
+        "or changing its crop or rotation requires revalidating the zone.  Persons "
+        "whose bottom-centre enters an active zone trigger a dwell-based incident "
+        "after the configured duration."
     ),
 )
 def add_zone_api(
@@ -349,16 +369,21 @@ def add_zone_api(
         from app.services.database import ensure_default_camera
 
         cam = ensure_default_camera(db_session)
-        db_zone = create_zone(
-            db_session,
-            camera_id=cam.id,
-            zone_id=zone.zone_id,
-            name=zone.name,
-            polygon=zone.polygon,
-            severity=zone.severity,
-            confirmation_duration_seconds=zone.confirmation_duration_seconds,
-            active=zone.active,
-        )
+        try:
+            db_zone = create_zone(
+                db_session,
+                camera_id=cam.id,
+                zone_id=zone.zone_id,
+                name=zone.name,
+                polygon=zone.polygon,
+                severity=zone.severity,
+                confirmation_duration_seconds=zone.confirmation_duration_seconds,
+                active=zone.active,
+                reference_width=zone.reference_width,
+                reference_height=zone.reference_height,
+            )
+        except (ValueError, TypeError) as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
         return db_zone.to_dict()
 
 

@@ -174,7 +174,7 @@ python -m app.services.replay --video path/to/clip.avi \
 ```
 
 Replay writes its own SQLite file under `data/replay/` (git-ignored) and deletes
-it before each run. Zone polygons are in **pixel coordinates** of the clip's frame, because the evaluator compares pixel bottom-centres directly. The `/zones` API text still describes 0–1 normalised coordinates; that mismatch is open and tracked in `docs/replay/REPORT.md`.
+it before each run. Zone polygons are **pixel coordinates in a reference frame**: each zone carries `reference_width` and `reference_height`, and the replay scales the polygon to each frame's size. A zone without reference dimensions is uncalibrated and produces no decisions in replay. The fixture `zone_lifecycle.json` is drawn at 640×360 and includes a resolution-invariance check at 2× and 0.5×.
 Use `--max-frames` for a quick check and `--fps` if the container frame rate is
 wrong. The model-backed smoke test runs only when `PYRGOS_REPLAY_VIDEO` is set:
 `PYRGOS_REPLAY_VIDEO=path/to/clip.avi pytest tests/integration/test_replay_smoke.py`.
@@ -223,7 +223,7 @@ FastAPI automatically generates OpenAPI documentation at `http://localhost:8000/
 | `/cameras` | POST | Register a new site camera |
 | `/alerts` | GET | Recent PPE / danger-zone violations |
 | `/zones` | GET | List configured danger zones |
-| `/zones` | POST | Create a new danger zone |
+| `/zones` | POST | Create a new danger zone (optional `reference_width` + `reference_height`) |
 | `/zones/{zone_id}` | DELETE | Remove a danger zone |
 | `/dashboard` | GET | Web UI |
 
@@ -270,10 +270,14 @@ curl -X POST http://localhost:8000/zones \
     "zone_id": "zone-excav-1",
     "name": "Open excavation",
     "polygon": [[100, 100], [400, 100], [400, 400], [100, 400]],
+    "reference_width": 640,
+    "reference_height": 360,
     "severity": "high",
     "active": true
   }'
 ```
+
+`polygon` vertices are pixels of the reference frame, which is the image size you drew the zone on. Send `reference_width` and `reference_height` together, or omit both. A zone without them is **uncalibrated**: the webcam keeps its historical behaviour, but RTSP and replay produce no decisions for it. Response fields `reference` and `geometry_status` (`calibrated` or `uncalibrated`) show which applies. Zones are suspended when the frame's aspect ratio changes. Moving the camera or changing its crop or rotation requires revalidating the zone.
 
 ## Demo mode
 

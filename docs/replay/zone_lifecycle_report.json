@@ -2,17 +2,20 @@
   "meta": {
     "source": "tests/fixtures/replay/zone_lifecycle.json",
     "fps": 10,
+    "frame_size": "640x360",
     "confirmation_seconds": 2.0,
     "exit_confirmation_seconds": 1.0,
+    "max_gap_seconds": 1.0,
     "detector": "fixed detections (no model)",
     "python": "3.11.2",
     "platform": "Linux-6.1.158+-x86_64-with-glibc2.36",
-    "ultralytics": "8.4.200"
+    "ultralytics": "not installed"
   },
   "expected_vs_observed": [
     {
       "actor": "A",
       "zone_id": "zone-a",
+      "occurrence": 1,
       "expected_states": [
         "pending_confirmation",
         "pending_clearance",
@@ -25,12 +28,14 @@
       ],
       "expected_confirmed": false,
       "observed_confirmed": false,
-      "incident_rows": 1,
+      "expected_gaps": 0,
+      "observed_gaps": 0,
       "status": "PASS"
     },
     {
       "actor": "B",
       "zone_id": "zone-a",
+      "occurrence": 1,
       "expected_states": [
         "pending_confirmation",
         "active",
@@ -45,12 +50,14 @@
       ],
       "expected_confirmed": true,
       "observed_confirmed": true,
-      "incident_rows": 1,
+      "expected_gaps": 0,
+      "observed_gaps": 0,
       "status": "PASS"
     },
     {
       "actor": "C",
       "zone_id": "zone-a",
+      "occurrence": 1,
       "expected_states": [
         "pending_confirmation",
         "active",
@@ -65,12 +72,14 @@
       ],
       "expected_confirmed": true,
       "observed_confirmed": true,
-      "incident_rows": 1,
+      "expected_gaps": 0,
+      "observed_gaps": 0,
       "status": "PASS"
     },
     {
       "actor": "D",
       "zone_id": "zone-a",
+      "occurrence": 1,
       "expected_states": [
         "pending_confirmation",
         "active",
@@ -85,12 +94,14 @@
       ],
       "expected_confirmed": true,
       "observed_confirmed": true,
-      "incident_rows": 1,
+      "expected_gaps": 0,
+      "observed_gaps": 0,
       "status": "PASS"
     },
     {
       "actor": "E",
       "zone_id": "zone-a",
+      "occurrence": 1,
       "expected_states": [
         "pending_confirmation",
         "active",
@@ -105,12 +116,14 @@
       ],
       "expected_confirmed": true,
       "observed_confirmed": true,
-      "incident_rows": 1,
+      "expected_gaps": 0,
+      "observed_gaps": 0,
       "status": "PASS"
     },
     {
       "actor": "E",
       "zone_id": "zone-b",
+      "occurrence": 1,
       "expected_states": [
         "pending_confirmation",
         "active",
@@ -125,64 +138,205 @@
       ],
       "expected_confirmed": true,
       "observed_confirmed": true,
-      "incident_rows": 1,
+      "expected_gaps": 0,
+      "observed_gaps": 0,
+      "status": "PASS"
+    },
+    {
+      "actor": "K",
+      "zone_id": "zone-a",
+      "occurrence": 1,
+      "expected_states": [
+        "pending_confirmation",
+        "active",
+        "pending_clearance",
+        "ended"
+      ],
+      "observed_states": [
+        "pending_confirmation",
+        "active",
+        "pending_clearance",
+        "ended"
+      ],
+      "expected_confirmed": true,
+      "observed_confirmed": true,
+      "expected_gaps": 0,
+      "observed_gaps": 0,
+      "status": "PASS"
+    },
+    {
+      "actor": "L",
+      "zone_id": "zone-a",
+      "occurrence": 1,
+      "expected_states": [
+        "pending_confirmation",
+        "active",
+        "observation_unavailable"
+      ],
+      "observed_states": [
+        "pending_confirmation",
+        "active",
+        "observation_unavailable"
+      ],
+      "expected_confirmed": true,
+      "observed_confirmed": true,
+      "expected_gaps": 1,
+      "observed_gaps": 1,
+      "status": "PASS"
+    },
+    {
+      "actor": "L",
+      "zone_id": "zone-a",
+      "occurrence": 2,
+      "expected_states": [
+        "pending_confirmation",
+        "active",
+        "pending_clearance",
+        "ended"
+      ],
+      "observed_states": [
+        "pending_confirmation",
+        "active",
+        "pending_clearance",
+        "ended"
+      ],
+      "expected_confirmed": true,
+      "observed_confirmed": true,
+      "expected_gaps": 0,
+      "observed_gaps": 0,
+      "status": "PASS"
+    },
+    {
+      "actor": "M",
+      "zone_id": "zone-a",
+      "occurrence": 1,
+      "expected_states": [
+        "pending_confirmation",
+        "observation_unavailable"
+      ],
+      "observed_states": [
+        "pending_confirmation",
+        "observation_unavailable"
+      ],
+      "expected_confirmed": false,
+      "observed_confirmed": false,
+      "expected_gaps": 1,
+      "observed_gaps": 1,
       "status": "PASS"
     }
   ],
   "incidents": [
     {
-      "incident_id": "inc_5de5581addf54e1b9e25d8ce7f19e81b",
+      "incident_id": "inc_787856428fb74ac2982d7376892caeee",
       "zone_id": "zone-a",
-      "local_track_id": 1,
+      "track_id": "replay-fixture-cam:replay1:1",
       "actor": "A",
       "condition_state": "ended",
       "review_state": "new",
-      "confirmed": false
+      "confirmed": false,
+      "coverage_gaps": []
     },
     {
-      "incident_id": "inc_58cf5b7b70814b14af6a3297d001add7",
+      "incident_id": "inc_0b22eb5eebc04816892751f482dda0f6",
       "zone_id": "zone-a",
-      "local_track_id": 2,
+      "track_id": "replay-fixture-cam:replay1:2",
       "actor": "B",
       "condition_state": "ended",
       "review_state": "new",
-      "confirmed": true
+      "confirmed": true,
+      "coverage_gaps": []
     },
     {
-      "incident_id": "inc_ef701c62f8a44ab992a3026edd178607",
+      "incident_id": "inc_1dcecaa566754201a1206ec45f9b4c1e",
       "zone_id": "zone-a",
-      "local_track_id": 3,
+      "track_id": "replay-fixture-cam:replay1:3",
       "actor": "C",
       "condition_state": "ended",
       "review_state": "new",
-      "confirmed": true
+      "confirmed": true,
+      "coverage_gaps": []
     },
     {
-      "incident_id": "inc_e6391cf4eafb463a9f9ac008b89d27c0",
+      "incident_id": "inc_5566a60009e242fbb68ee9788fe8186d",
       "zone_id": "zone-a",
-      "local_track_id": 4,
+      "track_id": "replay-fixture-cam:replay1:4",
       "actor": "D",
       "condition_state": "ended",
       "review_state": "new",
-      "confirmed": true
+      "confirmed": true,
+      "coverage_gaps": []
     },
     {
-      "incident_id": "inc_8d90b6cb71204f60be335ca15e30d0c2",
+      "incident_id": "inc_b03eb79514444b5c9642e68a0118f749",
       "zone_id": "zone-a",
-      "local_track_id": 5,
+      "track_id": "replay-fixture-cam:replay1:5",
       "actor": "E",
       "condition_state": "ended",
       "review_state": "new",
-      "confirmed": true
+      "confirmed": true,
+      "coverage_gaps": []
     },
     {
-      "incident_id": "inc_eb53df1d865443ba96e01f5284c427cf",
+      "incident_id": "inc_ef9b11b37612488bb7e6becafd8b7579",
       "zone_id": "zone-b",
-      "local_track_id": 5,
+      "track_id": "replay-fixture-cam:replay1:5",
       "actor": "E",
       "condition_state": "ended",
       "review_state": "new",
-      "confirmed": true
+      "confirmed": true,
+      "coverage_gaps": []
+    },
+    {
+      "incident_id": "inc_a29799de89c043ee82e6d65b0dc7e3d5",
+      "zone_id": "zone-a",
+      "track_id": "replay-fixture-cam:replay1:6",
+      "actor": "K",
+      "condition_state": "ended",
+      "review_state": "new",
+      "confirmed": true,
+      "coverage_gaps": []
+    },
+    {
+      "incident_id": "inc_ae7eac4e338c42d08f917502af24bf6d",
+      "zone_id": "zone-a",
+      "track_id": "replay-fixture-cam:replay1:7",
+      "actor": "L",
+      "condition_state": "observation_unavailable",
+      "review_state": "new",
+      "confirmed": true,
+      "coverage_gaps": [
+        {
+          "start": 57.9,
+          "end": 61.0,
+          "reason": "observation_gap"
+        }
+      ]
+    },
+    {
+      "incident_id": "inc_6889dfd296af415fb1fd3af3c57fa3aa",
+      "zone_id": "zone-a",
+      "track_id": "replay-fixture-cam:replay2:1",
+      "actor": "L",
+      "condition_state": "ended",
+      "review_state": "new",
+      "confirmed": true,
+      "coverage_gaps": []
+    },
+    {
+      "incident_id": "inc_642abd9bcd3d43819878cbeabfaebdb4",
+      "zone_id": "zone-a",
+      "track_id": "replay-fixture-cam:replay2:2",
+      "actor": "M",
+      "condition_state": "observation_unavailable",
+      "review_state": "new",
+      "confirmed": false,
+      "coverage_gaps": [
+        {
+          "start": 74.5,
+          "end": 76.0,
+          "reason": "observation_gap"
+        }
+      ]
     }
   ],
   "events": [
@@ -190,202 +344,361 @@
       "frame_index": 4,
       "timestamp": 0.4,
       "actor": "A",
-      "local_track_id": 1,
+      "track_id": "replay-fixture-cam:replay1:1",
       "zone_id": "zone-a",
-      "condition_state": "pending_confirmation"
+      "condition_state": "pending_confirmation",
+      "gap": null
     },
     {
       "frame_index": 20,
       "timestamp": 2.0,
       "actor": "A",
-      "local_track_id": 1,
+      "track_id": "replay-fixture-cam:replay1:1",
       "zone_id": "zone-a",
-      "condition_state": "pending_clearance"
+      "condition_state": "pending_clearance",
+      "gap": null
     },
     {
       "frame_index": 30,
       "timestamp": 3.0,
       "actor": "A",
-      "local_track_id": 1,
+      "track_id": "replay-fixture-cam:replay1:1",
       "zone_id": "zone-a",
-      "condition_state": "ended"
+      "condition_state": "ended",
+      "gap": null
     },
     {
       "frame_index": 48,
       "timestamp": 4.8,
       "actor": "B",
-      "local_track_id": 2,
+      "track_id": "replay-fixture-cam:replay1:2",
       "zone_id": "zone-a",
-      "condition_state": "pending_confirmation"
+      "condition_state": "pending_confirmation",
+      "gap": null
     },
     {
       "frame_index": 68,
       "timestamp": 6.8,
       "actor": "B",
-      "local_track_id": 2,
+      "track_id": "replay-fixture-cam:replay1:2",
       "zone_id": "zone-a",
-      "condition_state": "active"
+      "condition_state": "active",
+      "gap": null
     },
     {
       "frame_index": 111,
       "timestamp": 11.1,
       "actor": "B",
-      "local_track_id": 2,
+      "track_id": "replay-fixture-cam:replay1:2",
       "zone_id": "zone-a",
-      "condition_state": "pending_clearance"
+      "condition_state": "pending_clearance",
+      "gap": null
     },
     {
       "frame_index": 121,
       "timestamp": 12.1,
       "actor": "B",
-      "local_track_id": 2,
+      "track_id": "replay-fixture-cam:replay1:2",
       "zone_id": "zone-a",
-      "condition_state": "ended"
+      "condition_state": "ended",
+      "gap": null
     },
     {
       "frame_index": 130,
       "timestamp": 13.0,
       "actor": "C",
-      "local_track_id": 3,
+      "track_id": "replay-fixture-cam:replay1:3",
       "zone_id": "zone-a",
-      "condition_state": "pending_confirmation"
+      "condition_state": "pending_confirmation",
+      "gap": null
     },
     {
       "frame_index": 130,
       "timestamp": 13.0,
       "actor": "D",
-      "local_track_id": 4,
+      "track_id": "replay-fixture-cam:replay1:4",
       "zone_id": "zone-a",
-      "condition_state": "pending_confirmation"
+      "condition_state": "pending_confirmation",
+      "gap": null
     },
     {
       "frame_index": 150,
       "timestamp": 15.0,
       "actor": "C",
-      "local_track_id": 3,
+      "track_id": "replay-fixture-cam:replay1:3",
       "zone_id": "zone-a",
-      "condition_state": "active"
+      "condition_state": "active",
+      "gap": null
     },
     {
       "frame_index": 150,
       "timestamp": 15.0,
       "actor": "D",
-      "local_track_id": 4,
+      "track_id": "replay-fixture-cam:replay1:4",
       "zone_id": "zone-a",
-      "condition_state": "active"
+      "condition_state": "active",
+      "gap": null
     },
     {
       "frame_index": 200,
       "timestamp": 20.0,
       "actor": "E",
-      "local_track_id": 5,
+      "track_id": "replay-fixture-cam:replay1:5",
       "zone_id": "zone-a",
-      "condition_state": "pending_confirmation"
+      "condition_state": "pending_confirmation",
+      "gap": null
     },
     {
       "frame_index": 200,
       "timestamp": 20.0,
       "actor": "E",
-      "local_track_id": 5,
+      "track_id": "replay-fixture-cam:replay1:5",
       "zone_id": "zone-b",
-      "condition_state": "pending_confirmation"
+      "condition_state": "pending_confirmation",
+      "gap": null
     },
     {
       "frame_index": 220,
       "timestamp": 22.0,
       "actor": "E",
-      "local_track_id": 5,
+      "track_id": "replay-fixture-cam:replay1:5",
       "zone_id": "zone-a",
-      "condition_state": "active"
+      "condition_state": "active",
+      "gap": null
     },
     {
       "frame_index": 220,
       "timestamp": 22.0,
       "actor": "E",
-      "local_track_id": 5,
+      "track_id": "replay-fixture-cam:replay1:5",
       "zone_id": "zone-b",
-      "condition_state": "active"
+      "condition_state": "active",
+      "gap": null
     },
     {
       "frame_index": 241,
       "timestamp": 24.1,
       "actor": "C",
-      "local_track_id": 3,
+      "track_id": "replay-fixture-cam:replay1:3",
       "zone_id": "zone-a",
-      "condition_state": "pending_clearance"
+      "condition_state": "pending_clearance",
+      "gap": null
     },
     {
       "frame_index": 241,
       "timestamp": 24.1,
       "actor": "D",
-      "local_track_id": 4,
+      "track_id": "replay-fixture-cam:replay1:4",
       "zone_id": "zone-a",
-      "condition_state": "pending_clearance"
+      "condition_state": "pending_clearance",
+      "gap": null
     },
     {
       "frame_index": 251,
       "timestamp": 25.1,
       "actor": "C",
-      "local_track_id": 3,
+      "track_id": "replay-fixture-cam:replay1:3",
       "zone_id": "zone-a",
-      "condition_state": "ended"
+      "condition_state": "ended",
+      "gap": null
     },
     {
       "frame_index": 251,
       "timestamp": 25.1,
       "actor": "D",
-      "local_track_id": 4,
+      "track_id": "replay-fixture-cam:replay1:4",
       "zone_id": "zone-a",
-      "condition_state": "ended"
+      "condition_state": "ended",
+      "gap": null
     },
     {
       "frame_index": 291,
       "timestamp": 29.1,
       "actor": "E",
-      "local_track_id": 5,
+      "track_id": "replay-fixture-cam:replay1:5",
       "zone_id": "zone-a",
-      "condition_state": "pending_clearance"
+      "condition_state": "pending_clearance",
+      "gap": null
     },
     {
       "frame_index": 291,
       "timestamp": 29.1,
       "actor": "E",
-      "local_track_id": 5,
+      "track_id": "replay-fixture-cam:replay1:5",
       "zone_id": "zone-b",
-      "condition_state": "pending_clearance"
+      "condition_state": "pending_clearance",
+      "gap": null
     },
     {
       "frame_index": 301,
       "timestamp": 30.1,
       "actor": "E",
-      "local_track_id": 5,
+      "track_id": "replay-fixture-cam:replay1:5",
       "zone_id": "zone-a",
-      "condition_state": "ended"
+      "condition_state": "ended",
+      "gap": null
     },
     {
       "frame_index": 301,
       "timestamp": 30.1,
       "actor": "E",
-      "local_track_id": 5,
+      "track_id": "replay-fixture-cam:replay1:5",
       "zone_id": "zone-b",
-      "condition_state": "ended"
+      "condition_state": "ended",
+      "gap": null
+    },
+    {
+      "frame_index": 400,
+      "timestamp": 40.0,
+      "actor": "K",
+      "track_id": "replay-fixture-cam:replay1:6",
+      "zone_id": "zone-a",
+      "condition_state": "pending_confirmation",
+      "gap": null
+    },
+    {
+      "frame_index": 420,
+      "timestamp": 42.0,
+      "actor": "K",
+      "track_id": "replay-fixture-cam:replay1:6",
+      "zone_id": "zone-a",
+      "condition_state": "active",
+      "gap": null
+    },
+    {
+      "frame_index": 531,
+      "timestamp": 53.1,
+      "actor": "K",
+      "track_id": "replay-fixture-cam:replay1:6",
+      "zone_id": "zone-a",
+      "condition_state": "pending_clearance",
+      "gap": null
+    },
+    {
+      "frame_index": 540,
+      "timestamp": 54.0,
+      "actor": "L",
+      "track_id": "replay-fixture-cam:replay1:7",
+      "zone_id": "zone-a",
+      "condition_state": "pending_confirmation",
+      "gap": null
+    },
+    {
+      "frame_index": 541,
+      "timestamp": 54.1,
+      "actor": "K",
+      "track_id": "replay-fixture-cam:replay1:6",
+      "zone_id": "zone-a",
+      "condition_state": "ended",
+      "gap": null
+    },
+    {
+      "frame_index": 560,
+      "timestamp": 56.0,
+      "actor": "L",
+      "track_id": "replay-fixture-cam:replay1:7",
+      "zone_id": "zone-a",
+      "condition_state": "active",
+      "gap": null
+    },
+    {
+      "frame_index": 610,
+      "timestamp": 57.9,
+      "actor": "L",
+      "track_id": "replay-fixture-cam:replay1:7",
+      "zone_id": "zone-a",
+      "condition_state": "observation_unavailable",
+      "gap": {
+        "start": 57.9,
+        "end": 61.0,
+        "reason": "observation_gap"
+      }
+    },
+    {
+      "frame_index": 610,
+      "timestamp": 61.0,
+      "actor": "L",
+      "track_id": "replay-fixture-cam:replay2:1",
+      "zone_id": "zone-a",
+      "condition_state": "pending_confirmation",
+      "gap": null
+    },
+    {
+      "frame_index": 630,
+      "timestamp": 63.0,
+      "actor": "L",
+      "track_id": "replay-fixture-cam:replay2:1",
+      "zone_id": "zone-a",
+      "condition_state": "active",
+      "gap": null
+    },
+    {
+      "frame_index": 712,
+      "timestamp": 71.2,
+      "actor": "L",
+      "track_id": "replay-fixture-cam:replay2:1",
+      "zone_id": "zone-a",
+      "condition_state": "pending_clearance",
+      "gap": null
+    },
+    {
+      "frame_index": 722,
+      "timestamp": 72.2,
+      "actor": "L",
+      "track_id": "replay-fixture-cam:replay2:1",
+      "zone_id": "zone-a",
+      "condition_state": "ended",
+      "gap": null
+    },
+    {
+      "frame_index": 735,
+      "timestamp": 73.5,
+      "actor": "M",
+      "track_id": "replay-fixture-cam:replay2:2",
+      "zone_id": "zone-a",
+      "condition_state": "pending_confirmation",
+      "gap": null
+    },
+    {
+      "frame_index": 760,
+      "timestamp": 74.5,
+      "actor": "M",
+      "track_id": "replay-fixture-cam:replay2:2",
+      "zone_id": "zone-a",
+      "condition_state": "observation_unavailable",
+      "gap": {
+        "start": 74.5,
+        "end": 76.0,
+        "reason": "observation_gap"
+      }
     }
   ],
+  "zone_issues": [],
   "actor_track_ids": {
     "A": [
-      1
+      "replay-fixture-cam:replay1:1"
     ],
     "B": [
-      2
+      "replay-fixture-cam:replay1:2"
     ],
     "C": [
-      3
+      "replay-fixture-cam:replay1:3"
     ],
     "D": [
-      4
+      "replay-fixture-cam:replay1:4"
     ],
     "E": [
-      5
+      "replay-fixture-cam:replay1:5"
+    ],
+    "K": [
+      "replay-fixture-cam:replay1:6"
+    ],
+    "L": [
+      "replay-fixture-cam:replay1:7",
+      "replay-fixture-cam:replay2:1"
+    ],
+    "M": [
+      "replay-fixture-cam:replay2:2"
     ]
   },
   "timing_ms": {
@@ -396,11 +709,11 @@
       "max": 0.0
     },
     "process": {
-      "mean": 0.49,
-      "p50": 0.32,
-      "p95": 0.69,
-      "max": 5.54
+      "mean": 0.53,
+      "p50": 0.39,
+      "p95": 0.67,
+      "max": 5.48
     }
   },
-  "frame_count": 340
+  "frame_count": 756
 }
