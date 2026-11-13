@@ -10,7 +10,7 @@ ENV PIP_DEFAULT_TIMEOUT=120 \
 RUN pip install --no-cache-dir --upgrade pip
 
 # YOLO runs on CPU by default (YOLO_DEVICE=cpu), so install CPU-only torch.  The
-# default PyPI wheel pulls in the CUDA runtime, several GB, which filled the CI runner
+# default PyPI wheel pulls in the CUDA runtime, several GB, which likely exhausted the CI runner
 # disk during the build.  torch and torchvision are installed first so pip does not
 # replace them with the PyPI builds when it resolves requirements.txt.
 RUN pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu torch torchvision
