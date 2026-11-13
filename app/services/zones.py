@@ -168,7 +168,11 @@ def update_incident_condition(
     if condition_state == ZoneCondition.ended.value:
         incident.ended_at = now
         if incident.started_at:
-            incident.duration_seconds = (now - incident.started_at).total_seconds()
+            # SQLite returns naive datetimes; stored values are UTC.
+            started = incident.started_at
+            if started.tzinfo is None:
+                started = started.replace(tzinfo=timezone.utc)
+            incident.duration_seconds = (now - started).total_seconds()
 
     session.flush()
     return incident

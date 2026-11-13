@@ -1,0 +1,406 @@
+{
+  "meta": {
+    "source": "tests/fixtures/replay/zone_lifecycle.json",
+    "fps": 10,
+    "confirmation_seconds": 2.0,
+    "exit_confirmation_seconds": 1.0,
+    "detector": "fixed detections (no model)",
+    "python": "3.11.2",
+    "platform": "Linux-6.1.158+-x86_64-with-glibc2.36",
+    "ultralytics": "8.4.200"
+  },
+  "expected_vs_observed": [
+    {
+      "actor": "A",
+      "zone_id": "zone-a",
+      "expected_states": [
+        "pending_confirmation",
+        "pending_clearance",
+        "ended"
+      ],
+      "observed_states": [
+        "pending_confirmation",
+        "pending_clearance",
+        "ended"
+      ],
+      "expected_confirmed": false,
+      "observed_confirmed": false,
+      "incident_rows": 1,
+      "status": "PASS"
+    },
+    {
+      "actor": "B",
+      "zone_id": "zone-a",
+      "expected_states": [
+        "pending_confirmation",
+        "active",
+        "pending_clearance",
+        "ended"
+      ],
+      "observed_states": [
+        "pending_confirmation",
+        "active",
+        "pending_clearance",
+        "ended"
+      ],
+      "expected_confirmed": true,
+      "observed_confirmed": true,
+      "incident_rows": 1,
+      "status": "PASS"
+    },
+    {
+      "actor": "C",
+      "zone_id": "zone-a",
+      "expected_states": [
+        "pending_confirmation",
+        "active",
+        "pending_clearance",
+        "ended"
+      ],
+      "observed_states": [
+        "pending_confirmation",
+        "active",
+        "pending_clearance",
+        "ended"
+      ],
+      "expected_confirmed": true,
+      "observed_confirmed": true,
+      "incident_rows": 1,
+      "status": "PASS"
+    },
+    {
+      "actor": "D",
+      "zone_id": "zone-a",
+      "expected_states": [
+        "pending_confirmation",
+        "active",
+        "pending_clearance",
+        "ended"
+      ],
+      "observed_states": [
+        "pending_confirmation",
+        "active",
+        "pending_clearance",
+        "ended"
+      ],
+      "expected_confirmed": true,
+      "observed_confirmed": true,
+      "incident_rows": 1,
+      "status": "PASS"
+    },
+    {
+      "actor": "E",
+      "zone_id": "zone-a",
+      "expected_states": [
+        "pending_confirmation",
+        "active",
+        "pending_clearance",
+        "ended"
+      ],
+      "observed_states": [
+        "pending_confirmation",
+        "active",
+        "pending_clearance",
+        "ended"
+      ],
+      "expected_confirmed": true,
+      "observed_confirmed": true,
+      "incident_rows": 1,
+      "status": "PASS"
+    },
+    {
+      "actor": "E",
+      "zone_id": "zone-b",
+      "expected_states": [
+        "pending_confirmation",
+        "active",
+        "pending_clearance",
+        "ended"
+      ],
+      "observed_states": [
+        "pending_confirmation",
+        "active",
+        "pending_clearance",
+        "ended"
+      ],
+      "expected_confirmed": true,
+      "observed_confirmed": true,
+      "incident_rows": 1,
+      "status": "PASS"
+    }
+  ],
+  "incidents": [
+    {
+      "incident_id": "inc_5de5581addf54e1b9e25d8ce7f19e81b",
+      "zone_id": "zone-a",
+      "local_track_id": 1,
+      "actor": "A",
+      "condition_state": "ended",
+      "review_state": "new",
+      "confirmed": false
+    },
+    {
+      "incident_id": "inc_58cf5b7b70814b14af6a3297d001add7",
+      "zone_id": "zone-a",
+      "local_track_id": 2,
+      "actor": "B",
+      "condition_state": "ended",
+      "review_state": "new",
+      "confirmed": true
+    },
+    {
+      "incident_id": "inc_ef701c62f8a44ab992a3026edd178607",
+      "zone_id": "zone-a",
+      "local_track_id": 3,
+      "actor": "C",
+      "condition_state": "ended",
+      "review_state": "new",
+      "confirmed": true
+    },
+    {
+      "incident_id": "inc_e6391cf4eafb463a9f9ac008b89d27c0",
+      "zone_id": "zone-a",
+      "local_track_id": 4,
+      "actor": "D",
+      "condition_state": "ended",
+      "review_state": "new",
+      "confirmed": true
+    },
+    {
+      "incident_id": "inc_8d90b6cb71204f60be335ca15e30d0c2",
+      "zone_id": "zone-a",
+      "local_track_id": 5,
+      "actor": "E",
+      "condition_state": "ended",
+      "review_state": "new",
+      "confirmed": true
+    },
+    {
+      "incident_id": "inc_eb53df1d865443ba96e01f5284c427cf",
+      "zone_id": "zone-b",
+      "local_track_id": 5,
+      "actor": "E",
+      "condition_state": "ended",
+      "review_state": "new",
+      "confirmed": true
+    }
+  ],
+  "events": [
+    {
+      "frame_index": 4,
+      "timestamp": 0.4,
+      "actor": "A",
+      "local_track_id": 1,
+      "zone_id": "zone-a",
+      "condition_state": "pending_confirmation"
+    },
+    {
+      "frame_index": 20,
+      "timestamp": 2.0,
+      "actor": "A",
+      "local_track_id": 1,
+      "zone_id": "zone-a",
+      "condition_state": "pending_clearance"
+    },
+    {
+      "frame_index": 30,
+      "timestamp": 3.0,
+      "actor": "A",
+      "local_track_id": 1,
+      "zone_id": "zone-a",
+      "condition_state": "ended"
+    },
+    {
+      "frame_index": 48,
+      "timestamp": 4.8,
+      "actor": "B",
+      "local_track_id": 2,
+      "zone_id": "zone-a",
+      "condition_state": "pending_confirmation"
+    },
+    {
+      "frame_index": 68,
+      "timestamp": 6.8,
+      "actor": "B",
+      "local_track_id": 2,
+      "zone_id": "zone-a",
+      "condition_state": "active"
+    },
+    {
+      "frame_index": 111,
+      "timestamp": 11.1,
+      "actor": "B",
+      "local_track_id": 2,
+      "zone_id": "zone-a",
+      "condition_state": "pending_clearance"
+    },
+    {
+      "frame_index": 121,
+      "timestamp": 12.1,
+      "actor": "B",
+      "local_track_id": 2,
+      "zone_id": "zone-a",
+      "condition_state": "ended"
+    },
+    {
+      "frame_index": 130,
+      "timestamp": 13.0,
+      "actor": "C",
+      "local_track_id": 3,
+      "zone_id": "zone-a",
+      "condition_state": "pending_confirmation"
+    },
+    {
+      "frame_index": 130,
+      "timestamp": 13.0,
+      "actor": "D",
+      "local_track_id": 4,
+      "zone_id": "zone-a",
+      "condition_state": "pending_confirmation"
+    },
+    {
+      "frame_index": 150,
+      "timestamp": 15.0,
+      "actor": "C",
+      "local_track_id": 3,
+      "zone_id": "zone-a",
+      "condition_state": "active"
+    },
+    {
+      "frame_index": 150,
+      "timestamp": 15.0,
+      "actor": "D",
+      "local_track_id": 4,
+      "zone_id": "zone-a",
+      "condition_state": "active"
+    },
+    {
+      "frame_index": 200,
+      "timestamp": 20.0,
+      "actor": "E",
+      "local_track_id": 5,
+      "zone_id": "zone-a",
+      "condition_state": "pending_confirmation"
+    },
+    {
+      "frame_index": 200,
+      "timestamp": 20.0,
+      "actor": "E",
+      "local_track_id": 5,
+      "zone_id": "zone-b",
+      "condition_state": "pending_confirmation"
+    },
+    {
+      "frame_index": 220,
+      "timestamp": 22.0,
+      "actor": "E",
+      "local_track_id": 5,
+      "zone_id": "zone-a",
+      "condition_state": "active"
+    },
+    {
+      "frame_index": 220,
+      "timestamp": 22.0,
+      "actor": "E",
+      "local_track_id": 5,
+      "zone_id": "zone-b",
+      "condition_state": "active"
+    },
+    {
+      "frame_index": 241,
+      "timestamp": 24.1,
+      "actor": "C",
+      "local_track_id": 3,
+      "zone_id": "zone-a",
+      "condition_state": "pending_clearance"
+    },
+    {
+      "frame_index": 241,
+      "timestamp": 24.1,
+      "actor": "D",
+      "local_track_id": 4,
+      "zone_id": "zone-a",
+      "condition_state": "pending_clearance"
+    },
+    {
+      "frame_index": 251,
+      "timestamp": 25.1,
+      "actor": "C",
+      "local_track_id": 3,
+      "zone_id": "zone-a",
+      "condition_state": "ended"
+    },
+    {
+      "frame_index": 251,
+      "timestamp": 25.1,
+      "actor": "D",
+      "local_track_id": 4,
+      "zone_id": "zone-a",
+      "condition_state": "ended"
+    },
+    {
+      "frame_index": 291,
+      "timestamp": 29.1,
+      "actor": "E",
+      "local_track_id": 5,
+      "zone_id": "zone-a",
+      "condition_state": "pending_clearance"
+    },
+    {
+      "frame_index": 291,
+      "timestamp": 29.1,
+      "actor": "E",
+      "local_track_id": 5,
+      "zone_id": "zone-b",
+      "condition_state": "pending_clearance"
+    },
+    {
+      "frame_index": 301,
+      "timestamp": 30.1,
+      "actor": "E",
+      "local_track_id": 5,
+      "zone_id": "zone-a",
+      "condition_state": "ended"
+    },
+    {
+      "frame_index": 301,
+      "timestamp": 30.1,
+      "actor": "E",
+      "local_track_id": 5,
+      "zone_id": "zone-b",
+      "condition_state": "ended"
+    }
+  ],
+  "actor_track_ids": {
+    "A": [
+      1
+    ],
+    "B": [
+      2
+    ],
+    "C": [
+      3
+    ],
+    "D": [
+      4
+    ],
+    "E": [
+      5
+    ]
+  },
+  "timing_ms": {
+    "detect": {
+      "mean": 0.0,
+      "p50": 0.0,
+      "p95": 0.0,
+      "max": 0.0
+    },
+    "process": {
+      "mean": 0.49,
+      "p50": 0.32,
+      "p95": 0.69,
+      "max": 5.54
+    }
+  },
+  "frame_count": 340
+}

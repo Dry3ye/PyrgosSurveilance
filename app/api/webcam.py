@@ -35,7 +35,6 @@ from fastapi.responses import FileResponse
 
 from app.config import settings
 from app.database import get_session
-from app.models.db import ZoneCondition
 from app.models.detector import BaseDetector, Detection
 from app.models.pose import PoseResult
 from app.models.pose_detector import PoseDetector, create_pose_detector
@@ -46,14 +45,9 @@ from app.services.database import (
     ensure_default_camera,
     get_active_session_for_camera,
 )
-from app.services.rules import get_evaluator, update_evaluator_zones
+from app.services.frame_processing import apply_zone_changes, evaluate_zone_changes
 from app.services.tracking import tracking_service
-from app.services.zones import (
-    create_incident,
-    find_active_incident,
-    list_zones,
-    update_incident_condition,
-)
+from app.services.zones import list_zones
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -73,51 +67,6 @@ def _get_zones_for_camera(camera_id: str) -> list[Any]:
         zones = list_zones(db_session, camera_id=camera_id)
         # Return copies so the evaluator can mutate without affecting DB objects.
         return zones
-
-
-def _process_incident_changes(
-    camera_id: str,
-    changes: list[dict[str, Any]],
-) -> list[dict[str, Any]]:
-    """Apply condition changes to incidents and return incident summaries.
-
-    Handles deduplication: a long violation updates one incident rather than
-    creating a new one per frame.
-    """
-    incident_summaries: list[dict[str, Any]] = []
-    with get_session() as db_session:
-        for change in changes:
-            track_id = change["track_id"]
-            zone_id = change["zone_id"]
-            condition_state = change["condition_state"]
-
-            # Deduplicate: find existing active incident for this triple.
-            incident = find_active_incident(db_session, camera_id, track_id, zone_id)
-
-            if condition_state == ZoneCondition.active.value:
-                if incident is None:
-                    incident = create_incident(db_session, camera_id, track_id, zone_id)
-                else:
-                    update_incident_condition(db_session, incident.id, condition_state)
-            elif condition_state == ZoneCondition.ended.value:
-                if incident is not None:
-                    update_incident_condition(db_session, incident.id, condition_state)
-            elif condition_state == ZoneCondition.pending_confirmation.value:
-                if incident is None:
-                    incident = create_incident(db_session, camera_id, track_id, zone_id)
-                else:
-                    update_incident_condition(db_session, incident.id, condition_state)
-            elif condition_state == ZoneCondition.pending_clearance.value:
-                if incident is not None:
-                    update_incident_condition(db_session, incident.id, condition_state)
-            elif condition_state == ZoneCondition.clear.value:
-                if incident is not None:
-                    update_incident_condition(db_session, incident.id, condition_state)
-
-            if incident is not None:
-                incident_summaries.append(incident.to_dict())
-
-    return incident_summaries
 
 
 def _iou(a: tuple[int, int, int, int], b: tuple[int, int, int, int]) -> float:
@@ -223,15 +172,11 @@ def detect_and_track(
             if "raised_hand" in result.gestures:
                 detections.append(Detection("gesture_raised_hand", 0.85, x1, y1, x2, y2))
 
-    # Evaluate tracks against zones.
+    # Evaluate tracks against zones (live: monotonic clock) and persist incidents.
     with get_session() as db_session:
         zones = list_zones(db_session, camera_id=camera_id)
-    update_evaluator_zones(camera_id, zones)
-    evaluator = get_evaluator(camera_id, zones)
-    changes = evaluator.evaluate(tracks)
-
-    # Apply condition changes to incidents.
-    incidents = _process_incident_changes(camera_id, changes)
+        changes = evaluate_zone_changes(camera_id, tracks, zones)
+        incidents = apply_zone_changes(db_session, camera_id, changes)
 
     # Build pose payload keyed by track_id.
     pose_payload: dict[str, dict[str, Any]] = {}
