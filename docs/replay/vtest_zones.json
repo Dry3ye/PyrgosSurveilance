@@ -1,0 +1,11 @@
+{
+  "note": "Illustrative zone for the OpenCV vtest.avi smoke clip (768x576). Not ground-truthed; use only to exercise the pipeline.",
+  "zones": [
+    {
+      "zone_id": "vtest-walkway",
+      "name": "Walkway in front of cones (illustrative)",
+      "polygon": [[150, 200], [470, 200], [470, 260], [150, 260]],
+      "severity": "high"
+    }
+  ]
+}

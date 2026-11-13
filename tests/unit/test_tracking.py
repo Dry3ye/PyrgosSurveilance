@@ -181,3 +181,14 @@ def test_track_to_dict() -> None:
     assert d["confidence"] == 0.95
     assert d["observation_count"] == 7
     assert d["lost_count"] == 0
+
+
+def test_expired_track_does_not_absorb_new_detection() -> None:
+    """Regression: an expired track must not steal the next person's detection."""
+    tracker = CameraTracker("cam", "s", gap_seconds=1.0, confirmation=1)
+    tracker.update([Detection("person", 0.9, 100, 100, 160, 220)], frame_time=0.0)
+    tracker.update([], frame_time=0.5)
+    tracker.update([], frame_time=2.0)  # expired by now
+    tracks = tracker.update([Detection("person", 0.9, 100, 100, 160, 220)], frame_time=2.1)
+    assert len(tracks) == 1
+    assert tracks[0].local_track_id == 2

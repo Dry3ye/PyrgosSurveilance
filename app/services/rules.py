@@ -134,12 +134,18 @@ class ZoneRuleEvaluator:
         for track in tracks:
             track_points[track.track_id] = _bottom_centre(track.bbox)
 
+        # Tracks that disappeared from the tracker output (expired after the
+        # gap) must still be evaluated as outside, otherwise an exited person
+        # would hold their zone condition forever.
+        present_ids = {track.track_id for track in tracks}
+        absent_ids = sorted({key[0] for key in self._dwell_state} - present_ids)
+
         # Evaluate each zone for each track.
         for zone_id, zone_def in self._zones.items():
             polygon = zone_def["polygon"]
 
-            for track in tracks:
-                key = (track.track_id, zone_id)
+            for track_id in [*(track.track_id for track in tracks), *absent_ids]:
+                key = (track_id, zone_id)
                 state = self._dwell_state.get(
                     key,
                     {
@@ -149,7 +155,7 @@ class ZoneRuleEvaluator:
                     },
                 )
 
-                point = track_points.get(track.track_id)
+                point = track_points.get(track_id)
                 inside = _point_in_polygon(point[0], point[1], polygon) if point else False
 
                 new_state = state["state"]
@@ -178,7 +184,7 @@ class ZoneRuleEvaluator:
                     # active state stays active while inside.
 
                     if new_state != state["state"]:
-                        changes.append(self._make_change(track, zone_def, new_state, now))
+                        changes.append(self._make_change(track_id, zone_def, new_state, now))
                     self._dwell_state[key] = {
                         "state": new_state,
                         "entered_at": entered_at,
@@ -203,7 +209,7 @@ class ZoneRuleEvaluator:
                     # clear and ended stay as-is.
 
                     if new_state != state["state"]:
-                        changes.append(self._make_change(track, zone_def, new_state, now))
+                        changes.append(self._make_change(track_id, zone_def, new_state, now))
                     self._dwell_state[key] = {
                         "state": new_state,
                         "entered_at": entered_at,
@@ -221,7 +227,7 @@ class ZoneRuleEvaluator:
     # ------------------------------------------------------------------
     def _make_change(
         self,
-        track: Track,
+        track_id: str,
         zone_def: dict[str, Any],
         condition_state: str,
         timestamp: float,
@@ -229,7 +235,7 @@ class ZoneRuleEvaluator:
         zone = zone_def["zone"]
         return {
             "camera_id": self.camera_id,
-            "track_id": track.track_id,
+            "track_id": track_id,
             "zone_id": zone.zone_id,
             "zone_name": zone.name,
             "severity": zone.severity,

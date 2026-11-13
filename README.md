@@ -48,6 +48,8 @@ graph TD
 |--------|---------------|
 | `app/api/routes.py` | REST API endpoints, request validation, dependency injection |
 | `app/services/pipeline.py` | Frame processing orchestration: detect → evaluate PPE → evaluate zones |
+| `app/services/frame_processing.py` | Shared track → zone → incident path used by webcam and replay |
+| `app/services/replay.py` | Deterministic replay of fixtures and recorded video, with scoring and reports |
 | `app/models/detector.py`, `app/models/yolo.py` | Person detection backends and PPE rule engine |
 | `app/models/zones.py` | Polygon danger zones with point-in-polygon violation checks |
 | `app/repositories/memory.py` | Thread-safe in-memory repositories (alerts, cameras, pipeline provider) |
@@ -61,8 +63,8 @@ graph TD
 
 ```bash
 # Clone
-git clone https://github.com/Dry3ye/Pyrgos.git
-cd Pyrgos
+git clone https://github.com/Dry3ye/PyrgosSurveilance.git
+cd PyrgosSurveilance
 
 # Create a virtualenv and install runtime dependencies
 python3 -m venv .venv
@@ -121,8 +123,11 @@ If you installed dependencies before this fix, rerun `pip install -r requirement
 in your virtual environment. YOLO26 requires Ultralytics
 8.4 or newer; older versions can load the weights but return incorrect classes.
 
-The first model load downloads weights and needs internet access. For offline
-use, download ahead of time and set `YOLO_MODEL` to the local model path. With
+The `yolo26n.pt` weights (about 5.5 MB) are tracked in this repository at the
+root, so the default `YOLO_MODEL=yolo26n.pt` works offline from a checkout. If the
+file is missing, download it from the URL in `.env.example`. Ultralytics fetches
+its own dependencies (PyTorch) on install; expect a large download on first setup.
+For offline use with a different model, set `YOLO_MODEL` to the local model path. With
 Docker, mount a downloaded model file and set `YOLO_MODEL` to its container path,
 or allow the container to download it on first use.
 `YOLO_DEVICE=0` selects an NVIDIA GPU when a compatible PyTorch/CUDA installation
@@ -147,6 +152,35 @@ Upstream references: [Ultralytics README and model documentation](https://github
 and [licensing](https://www.ultralytics.com/license). The Ultralytics
 software/model licensing is separate from this repository's MIT license; assess
 the applicable AGPL-3.0 or Enterprise terms before distributing a product.
+
+### Replay recorded video
+
+Use replay to reproduce zone incidents from a recorded clip, through the same
+tracker, zone rules, and incident store as the live webcam path. Replay uses
+explicit frame timestamps (`frame_index / fps`), so repeated runs with the same
+inputs produce the same events.
+
+Two checks are available:
+
+```bash
+# 1. Fixed-detection fixture (no model, fast). Lifecycle assertions run in the test suite.
+python -m app.services.replay --fixture tests/fixtures/replay/zone_lifecycle.json \
+  --report docs/replay/zone_lifecycle_report.md
+
+# 2. Model-backed run over a recorded clip (YOLO on CPU by default).
+python -m app.services.replay --video path/to/clip.avi \
+  --zones docs/replay/vtest_zones.json --detector yolo \
+  --report docs/replay/vtest_smoke_report.md --json replay.json
+```
+
+Replay writes its own SQLite file under `data/replay/` (git-ignored) and deletes
+it before each run. Zone polygons are in **pixel coordinates** of the clip's frame, because the evaluator compares pixel bottom-centres directly. The `/zones` API text still describes 0–1 normalised coordinates; that mismatch is open and tracked in `docs/replay/REPORT.md`.
+Use `--max-frames` for a quick check and `--fps` if the container frame rate is
+wrong. The model-backed smoke test runs only when `PYRGOS_REPLAY_VIDEO` is set:
+`PYRGOS_REPLAY_VIDEO=path/to/clip.avi pytest tests/integration/test_replay_smoke.py`.
+
+The fixture generator is `tests/fixtures/replay/make_zone_lifecycle.py`. The report
+at `docs/replay/REPORT.md` records the model, hardware, clip, and timing.
 
 ### Docker
 
@@ -356,8 +390,11 @@ Pyrgos/
 │   ├── repositories/
 │   │   └── memory.py        # Thread-safe in-memory stores
 │   └── services/
-│       └── pipeline.py      # Frame processing pipeline
+│       ├── frame_processing.py  # Shared track → zone → incident path
+│       ├── pipeline.py      # Frame processing pipeline
+│       └── replay.py        # Deterministic replay and reports
 ├── tests/
+│   ├── fixtures/replay/     # Replay fixture and generator
 │   ├── unit/                # Unit tests (zones, pipeline, detector)
 │   └── integration/         # API integration tests
 ├── dashboard/

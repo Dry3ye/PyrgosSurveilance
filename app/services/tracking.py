@@ -118,7 +118,9 @@ class CameraTracker:
                 for track_id, track in self._tracks.items():
                     if track_id in matched_track_ids:
                         continue
-                    if track.lifecycle == "lost":
+                    # Only live tracks may absorb detections; expired tracks are
+                    # ghosts and must not steal a new person's detection.
+                    if track.lifecycle in ("lost", "expired"):
                         continue
                     iou = _iou(detections[det_idx].bbox, track.bbox)
                     if iou > best_iou:
