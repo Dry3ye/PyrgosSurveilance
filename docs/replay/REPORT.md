@@ -123,11 +123,9 @@ on the original code.
 
 ## Known issues (not fixed in this ticket)
 
-* **Coordinate mismatch.** The evaluator compares pixel bottom-centres with polygon
-  coordinates. The `/zones` API text and the `Zone` model docstring still describe
-  0–1 normalised coordinates. The README states pixel coordinates; the API text is
-  wrong until normalisation is implemented. This must be resolved before RTSP
-  calibration (Phase 2 and 4 of the brief).
+* **Coordinate mismatch (resolved in Phase 2A).** Zone polygons are pixels of a reference
+  frame (`reference_width` x `reference_height`), and the `/zones` documentation says so.
+  Legacy zones without reference dimensions are uncalibrated for RTSP and replay.
 * **Foreign key uses the business key.** `incidents.zone_id` stores the zone's
   `zone_id` string, not the `zones.id` primary key that the foreign key names. This is
   pre-existing. Replay joins on the business key to match.

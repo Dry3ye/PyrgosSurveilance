@@ -11,7 +11,7 @@ from __future__ import annotations
 from contextlib import contextmanager
 from typing import Generator
 
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, inspect
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -64,7 +64,24 @@ def get_session() -> Generator[Session, None, None]:
         session.close()
 
 
+REQUIRED_ZONE_COLUMNS = ("reference_width", "reference_height")
+
+
 def init_db() -> None:
-    """Create all tables defined on Base.  In production, prefer Alembic
-    migrations over create_all; this is a convenience for local development."""
-    Base.metadata.create_all(get_engine())
+    """Create missing tables, then refuse to run against an out-of-date schema.
+
+    ``create_all`` never adds columns to existing tables.  A database built before
+    Phase 2A therefore lacks the zone reference columns, and the service must not
+    start against it.  Run ``alembic upgrade head`` first (see docs/MIGRATIONS.md).
+    """
+    engine = get_engine()
+    Base.metadata.create_all(engine)
+    inspector = inspect(engine)
+    if "zones" in inspector.get_table_names():
+        columns = {c["name"] for c in inspector.get_columns("zones")}
+        missing = [name for name in REQUIRED_ZONE_COLUMNS if name not in columns]
+        if missing:
+            raise RuntimeError(  # noqa: TRY003
+                f"Database schema is out of date: zones is missing {', '.join(missing)}. "
+                "Run `alembic upgrade head` before starting the service."
+            )

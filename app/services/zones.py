@@ -1,7 +1,7 @@
 """Service layer for persistent zone and incident configuration.
 
 Phase 2 Zones and Dwell: provides CRUD for Zone entities (polygonal danger
-zones with normalized coordinates) and Incident entities (tracked dwell
+zones with pixel coordinates in a reference frame) and Incident entities (tracked dwell
 events with condition lifecycle + human workflow).  All timestamps are
 timezone-aware UTC.
 """
@@ -11,12 +11,14 @@ from __future__ import annotations
 import json
 import uuid
 from datetime import datetime, timezone
+from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.models.db import Camera, Incident, IncidentReviewState, Zone, ZoneCondition
+from app.services.geometry import ReferenceFrame, validate_polygon, validate_reference_dimensions
 
 
 def generate_id(prefix: str = "") -> str:
@@ -36,14 +38,24 @@ def create_zone(
     severity: str = "high",
     confirmation_duration_seconds: float | None = None,
     active: bool = True,
+    reference_width: int | None = None,
+    reference_height: int | None = None,
 ) -> Zone:
-    """Create a zone with normalized (0-1) polygon coordinates."""
+    """Create a zone.
+
+    ``polygon`` is in pixels of the reference frame.  Reference dimensions are
+    optional but must be given together.  Without them the zone is legacy.
+    """
+    reference = validate_reference_dimensions(reference_width, reference_height)
+    validate_polygon(polygon, reference)
     zone = Zone(
         id=generate_id("zone_"),
         zone_id=zone_id,
         camera_id=camera_id,
         name=name,
         polygon_json=json.dumps(polygon),
+        reference_width=reference.width if reference else None,
+        reference_height=reference.height if reference else None,
         severity=severity,
         confirmation_duration_seconds=(
             confirmation_duration_seconds
@@ -86,10 +98,28 @@ def update_zone(
     severity: str | None = None,
     confirmation_duration_seconds: float | None = None,
     active: bool | None = None,
+    reference_width: int | None = None,
+    reference_height: int | None = None,
 ) -> Zone | None:
     zone = get_zone(session, zone_id)
     if zone is None:
         return None
+    if reference_width is not None or reference_height is not None:
+        # Setting reference dimensions is the operator's confirmation of the
+        # frame the polygon was drawn on.  The pair must be complete and the
+        # polygon must fit inside it.
+        reference: ReferenceFrame | None = validate_reference_dimensions(
+            reference_width, reference_height
+        )
+        effective_polygon = polygon if polygon is not None else json.loads(zone.polygon_json)
+        validate_polygon(effective_polygon, reference)
+        zone.reference_width = reference.width if reference else None
+        zone.reference_height = reference.height if reference else None
+    elif polygon is not None and zone.reference_width is not None:
+        validate_polygon(
+            polygon,
+            ReferenceFrame(int(zone.reference_width), int(zone.reference_height or 0)),
+        )
     if name is not None:
         zone.name = name
     if polygon is not None:
@@ -187,6 +217,30 @@ def update_incident_review(
     if incident is None:
         return None
     incident.review_state = review_state
+    session.flush()
+    return incident
+
+
+def record_coverage_gap(
+    session: Session,
+    incident_id: str,
+    gap: dict[str, Any],
+) -> Incident | None:
+    """Append an observation interruption to an incident, idempotently.
+
+    The same (start, reason) pair is stored once, so a retried write does not
+    duplicate the record.
+    """
+    incident = get_incident(session, incident_id)
+    if incident is None:
+        return None
+    gaps: list[dict[str, Any]] = (
+        json.loads(incident.coverage_gaps) if incident.coverage_gaps else []
+    )
+    if any(g.get("start") == gap["start"] and g.get("reason") == gap["reason"] for g in gaps):
+        return incident
+    gaps.append(gap)
+    incident.coverage_gaps = json.dumps(gaps)
     session.flush()
     return incident
 

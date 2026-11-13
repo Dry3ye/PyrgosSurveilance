@@ -45,7 +45,7 @@ from app.services.database import (
     ensure_default_camera,
     get_active_session_for_camera,
 )
-from app.services.frame_processing import apply_zone_changes, evaluate_zone_changes
+from app.services.frame_processing import apply_zone_changes, get_zone_session
 from app.services.tracking import tracking_service
 from app.services.zones import list_zones
 
@@ -159,43 +159,52 @@ def detect_and_track(
         pose_results = pose_detector.estimator.estimate(frame)
         pose_by_track = _match_pose_to_tracks(pose_results, tracks)
         # Merge pose-derived event detections into the tracking pipeline.
-        for result in pose_results:
-            if result.person_bbox is None:
+        for pose_result in pose_results:
+            if pose_result.person_bbox is None:
                 continue
-            x1, y1, x2, y2 = result.person_bbox
-            if result.fall_risk:
+            x1, y1, x2, y2 = pose_result.person_bbox
+            if pose_result.fall_risk:
                 detections.append(Detection("fall_risk", 0.9, x1, y1, x2, y2))
-            if result.posture == "slouching":
+            if pose_result.posture == "slouching":
                 detections.append(Detection("posture_slouching", 0.8, x1, y1, x2, y2))
-            elif result.posture == "bending":
+            elif pose_result.posture == "bending":
                 detections.append(Detection("posture_bending", 0.8, x1, y1, x2, y2))
-            if "raised_hand" in result.gestures:
+            if "raised_hand" in pose_result.gestures:
                 detections.append(Detection("gesture_raised_hand", 0.85, x1, y1, x2, y2))
 
     # Evaluate tracks against zones (live: monotonic clock) and persist incidents.
+    # Legacy zones (no reference dimensions) keep the historical pixel behaviour.
     with get_session() as db_session:
         zones = list_zones(db_session, camera_id=camera_id)
-        changes = evaluate_zone_changes(camera_id, tracks, zones)
+        zone_session = get_zone_session(camera_id, zones)
+        changes, zone_issues = zone_session.evaluate(
+            tracks,
+            zones,
+            None,
+            width,
+            height,
+            require_reference=False,
+        )
         incidents = apply_zone_changes(db_session, camera_id, changes)
 
     # Build pose payload keyed by track_id.
     pose_payload: dict[str, dict[str, Any]] = {}
-    for track_id, result in pose_by_track.items():
+    for track_id, pose in pose_by_track.items():
         pose_payload[track_id] = {
             "keypoints": [
-                [lm.x, lm.y, lm.z, lm.visibility] if lm else None for lm in result.pose_landmarks
+                [lm.x, lm.y, lm.z, lm.visibility] if lm else None for lm in pose.pose_landmarks
             ],
-            "head_yaw": result.head_yaw,
-            "head_pitch": result.head_pitch,
-            "head_roll": result.head_roll,
-            "torso_angle": result.torso_angle,
-            "fall_risk": result.fall_risk,
-            "posture": result.posture,
-            "gestures": result.gestures,
-            "bbox": result.person_bbox,
+            "head_yaw": pose.head_yaw,
+            "head_pitch": pose.head_pitch,
+            "head_roll": pose.head_roll,
+            "torso_angle": pose.torso_angle,
+            "fall_risk": pose.fall_risk,
+            "posture": pose.posture,
+            "gestures": pose.gestures,
+            "bbox": pose.person_bbox,
         }
 
-    return {
+    result: dict[str, Any] = {
         "detections": [d.to_dict() for d in detections],
         "tracks": [t.to_dict() for t in tracks],
         "incidents": incidents,
@@ -210,6 +219,10 @@ def detect_and_track(
         "pose_enabled": pose_detector is not None,
         "session_id": session_id,
     }
+    if zone_issues:
+        # Only present when a zone is not evaluated, so the schema is unchanged otherwise.
+        result["zone_issues"] = zone_issues
+    return result
 
 
 def _get_default_camera_id() -> str:

@@ -5,6 +5,10 @@ duration per (track, zone) and producing condition lifecycle changes:
 
     clear → pending_confirmation → active → pending_clearance → ended
 
+An observation interruption (feed outage, geometry change) moves open
+conditions to ``observation_unavailable`` and discards their dwell timers.
+That state is not a confirmed exit.
+
 Condition changes are consumed by the incident service for deduplication
 and persistence.  This module produces structured condition changes, not
 browser markup.
@@ -13,7 +17,8 @@ Design
 ------
 * One `ZoneRuleEvaluator` per camera, holding zone definitions and per-track
   dwell state.
-* Zone polygons are normalized to 0-1; track bottom-centre is used as the
+* Polygons are given in the frame's pixel space (see
+  ``app/services/geometry.py``).  Track bottom-centre is used as the
   ground-contact approximation.
 * Entry/exit hysteresis: a track must dwell for `confirmation_duration_seconds`
   before the condition becomes active, and must be outside for
@@ -30,9 +35,15 @@ from app.config import settings
 from app.models.db import Zone, ZoneCondition
 from app.models.track import Track
 
+ACTIVE_CONDITIONS = (
+    ZoneCondition.pending_confirmation.value,
+    ZoneCondition.active.value,
+    ZoneCondition.pending_clearance.value,
+)
+
 
 def _point_in_polygon(px: float, py: float, polygon: list[list[float]]) -> bool:
-    """Ray-casting point-in-polygon test for normalized coordinates."""
+    """Ray-casting point-in-polygon test in the polygon's coordinate space."""
     if len(polygon) < 3:
         return False
     inside = False
@@ -84,32 +95,37 @@ class ZoneRuleEvaluator:
             if exit_confirmation_seconds is not None
             else settings.zone_exit_confirmation_seconds
         )
-        # Zone definitions keyed by zone_id.
+        # Zones currently evaluated, keyed by primary key.
         self._zones: dict[str, dict[str, Any]] = {}
-        for zone in zones:
-            self._zones[zone.id] = {
-                "zone": zone,
-                "polygon": json.loads(zone.polygon_json),
-            }
-        # Per-track, per-zone dwell state:
-        #   (track_id, zone_id) -> {
-        #       "state": "clear" | "pending_confirmation" | "active" | "pending_clearance",
-        #       "entered_at": float | None,
-        #       "exited_at": float | None,
-        #   }
+        # Every zone seen, so interruptions can describe suspended zones too.
+        self._zone_meta: dict[str, Zone] = {}
+        self.update_zones(zones)
+        # Per-track, per-zone dwell state keyed by (track_id, zone pk):
+        #   {"state": ..., "entered_at": float | None, "exited_at": float | None}
         self._dwell_state: dict[tuple[str, str], dict[str, Any]] = {}
 
     # ------------------------------------------------------------------
     # Public API
     # ------------------------------------------------------------------
-    def update_zones(self, zones: list[Zone]) -> None:
-        """Replace zone definitions (called when zones change)."""
+    def update_zones(
+        self,
+        zones: list[Zone],
+        polygons: dict[str, list[list[float]]] | None = None,
+    ) -> None:
+        """Replace the evaluated zones.
+
+        ``polygons`` maps zone primary key to the polygon in frame pixels.
+        When omitted, each zone's stored polygon is used as-is (legacy).
+        """
         self._zones = {}
         for zone in zones:
-            self._zones[zone.id] = {
-                "zone": zone,
-                "polygon": json.loads(zone.polygon_json),
-            }
+            self._zone_meta[zone.id] = zone
+            polygon = (
+                polygons[zone.id]
+                if polygons is not None and zone.id in polygons
+                else json.loads(zone.polygon_json)
+            )
+            self._zones[zone.id] = {"zone": zone, "polygon": polygon}
 
     def evaluate(
         self,
@@ -216,11 +232,53 @@ class ZoneRuleEvaluator:
                         "exited_at": exited_at,
                     }
 
-        # Clean up dwell state for tracks no longer present (their zones
-        # will naturally clear on next evaluation with no inside match).
-        # We keep the state so a re-entering track resumes correctly.
-
         return changes
+
+    def interrupt(
+        self,
+        *,
+        reason: str,
+        gap_start: float,
+        gap_end: float | None,
+        zone_ids: set[str] | None = None,
+    ) -> list[dict[str, Any]]:
+        """End observation for open conditions and discard their dwell timers.
+
+        Applies to all zones, or only to ``zone_ids`` (zone primary keys).
+        Each open condition yields one ``observation_unavailable`` change that
+        records the interruption interval and reason.  Calling this again for
+        the same interval returns no changes, because the timers are gone.
+        """
+        changes: list[dict[str, Any]] = []
+        for key in sorted(self._dwell_state):
+            track_id, zone_pk = key
+            if zone_ids is not None and zone_pk not in zone_ids:
+                continue
+            state = self._dwell_state[key]
+            if state["state"] not in ACTIVE_CONDITIONS:
+                continue
+            zone = self._zone_meta.get(zone_pk)
+            if zone is None:
+                continue
+            change = self._make_change(
+                track_id,
+                {"zone": zone},
+                ZoneCondition.observation_unavailable.value,
+                gap_start,
+            )
+            change["gap"] = {"start": gap_start, "end": gap_end, "reason": reason}
+            changes.append(change)
+            del self._dwell_state[key]
+        return changes
+
+    def discard_zone(self, zone_id: str) -> None:
+        """Drop all dwell state for a zone (used when a zone is suspended)."""
+        for key in [k for k in self._dwell_state if k[1] == zone_id]:
+            del self._dwell_state[key]
+
+    def clear_session(self) -> None:
+        """Forget all dwell state, e.g. when a tracking session is replaced."""
+        self._dwell_state.clear()
 
     # ------------------------------------------------------------------
     # Internal helpers
@@ -245,7 +303,7 @@ class ZoneRuleEvaluator:
         }
 
 
-# Global evaluator registry: one per camera_id.
+# Global evaluator registry: one per camera_id (live webcam path).
 _evaluators: dict[str, ZoneRuleEvaluator] = {}
 
 
