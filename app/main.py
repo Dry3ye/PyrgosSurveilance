@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, HTTPException, Request
@@ -18,13 +19,16 @@ from app.api.routes import router
 from app.api.webcam import router as webcam_router
 from app.config import settings
 from app.database import get_session, init_db
+from app.ingest.supervisor import IngestSupervisor
 from app.logging import get_logger, setup_logging
 from app.repositories.memory import (
     InMemoryAlertRepository,
     InMemoryCameraRepository,
     InMemoryPipelineProvider,
 )
+from app.services.camera_config import load_camera_config, sync_cameras
 from app.services.database import ensure_default_camera
+from app.services.zones import reconcile_persisted_incidents
 
 logger = get_logger("pyrgos")
 
@@ -42,14 +46,45 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     init_db()
     with get_session() as session:
         ensure_default_camera(session)
+        # No worker runs yet, so any incident still open belongs to a session that
+        # ended with the previous process.  Close it as observation_unavailable.
+        orphaned = reconcile_persisted_incidents(session)
+    if orphaned:
+        logger.warning("incidents_reconciled", extra={"count": len(orphaned)})
     # Initialize thread-safe demo repositories on app state.
     app.state.alert_repo = InMemoryAlertRepository()
     app.state.camera_repo = InMemoryCameraRepository()
     app.state.pipeline = InMemoryPipelineProvider()
-    yield
-    # Graceful shutdown: flush alert count for logging.  The detection thread
-    # pool is a module-level singleton; it is cleaned up when the process exits.
-    logger.info("service_stopping", extra={"service": settings.app_name})
+    app.state.ingest = None
+    supervisor = _start_ingest()
+    app.state.ingest = supervisor
+    try:
+        yield
+    finally:
+        if supervisor is not None:
+            report = supervisor.stop(settings.ingest_shutdown_seconds)
+            logger.info("ingest_shutdown", extra=report)
+        logger.info("service_stopping", extra={"service": settings.app_name})
+
+
+def _start_ingest() -> IngestSupervisor | None:
+    """Start RTSP workers from the camera file.  Returns None when none are configured."""
+    if not settings.camera_config_path:
+        return None
+    configs = load_camera_config(Path(settings.camera_config_path))
+    with get_session() as session:
+        sync_cameras(session, configs)
+    import numpy as np
+
+    from app.models.yolo import create_person_detector
+
+    detector = create_person_detector()
+    # Load the model before any camera starts.  A lazy load inside the first inference
+    # would land in a live observation window and look like an observation gap.
+    detector.detect(np.zeros((360, 640, 3), dtype=np.uint8))
+    supervisor = IngestSupervisor(configs, detector=detector, settings=settings)
+    supervisor.start()
+    return supervisor
 
 
 app = FastAPI(title=settings.app_name, version="0.1.0", lifespan=lifespan)

@@ -3,7 +3,8 @@
 Endpoints
 ---------
 GET    /                     health check
-GET    /cameras              list configured cameras
+GET    /cameras              list registered cameras (source redacted)
+GET    /ingest/health        live camera capture health (authenticated)
 POST   /cameras              register a new camera
 POST   /process              upload a frame and run the safety pipeline
 GET    /alerts               recent PPE / zone violations
@@ -24,6 +25,7 @@ import asyncio
 import hashlib
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Dict, List, cast
+from urllib.parse import urlsplit
 
 import cachetools  # type: ignore[import-untyped]
 import cv2
@@ -103,13 +105,28 @@ def get_camera_repo(request: Request) -> CameraRepository:
 # Schemas
 # ---------------------------------------------------------------------------
 class CameraIn(BaseModel):
+    """Register a camera.  The source is accepted but never stored or returned in full.
+
+    Live RTSP sources are configured in the camera TOML file (see docs/RTSP.md), so
+    stream URLs and credentials never pass through this API.  Registering here does
+    not start ingestion.
+    """
+
     name: str = Field(..., examples=["North tower crane"])
-    source: str = Field(..., examples=["rtsp://cam01.site.local/stream1"])
+    source: str = Field(
+        ...,
+        examples=["0"],
+        description="Device index or label.  Only the scheme is kept; RTSP URLs are "
+        "redacted.  Ingestion uses the camera config file.",
+    )
     enabled: bool = True
 
 
-class CameraOut(CameraIn):
+class CameraOut(BaseModel):
     camera_id: str
+    name: str
+    enabled: bool
+    source_kind: str = Field(..., examples=["rtsp", "device"])
 
 
 class ZoneIn(BaseModel):
@@ -138,6 +155,23 @@ class ZoneIn(BaseModel):
     confirmation_duration_seconds: float | None = Field(
         None, examples=[2.0], description="Dwell seconds before incident (default from settings)"
     )
+    camera_id: str | None = Field(
+        None,
+        examples=["crane-north"],
+        description=(
+            "Camera the zone belongs to: a camera id from the camera file.  Omit for the "
+            "default webcam.  An RTSP zone is not evaluated until reference_width and "
+            "reference_height are given."
+        ),
+    )
+    calibration_version: str | None = Field(
+        None,
+        examples=["2026-11-01"],
+        description=(
+            "Calibration the operator confirmed for this zone.  Must match the camera's "
+            "calibration_version in the camera file, or the zone is suspended."
+        ),
+    )
 
     @field_validator("polygon")
     @classmethod
@@ -164,6 +198,7 @@ class ZoneOut(BaseModel):
     confirmation_duration_seconds: float
     active: bool
     version: int
+    calibration_version: str | None = None
 
 
 class IncidentReview(BaseModel):
@@ -215,8 +250,40 @@ def add_camera(
 ) -> Dict[str, Any]:
     cameras_list = camera_repo.list()
     camera_id = f"cam_{len(cameras_list) + 1}"
-    camera_repo.add(camera_id, camera.model_dump())
-    return {"camera_id": camera_id, **camera.model_dump()}
+    kind = _source_kind(camera.source)
+    # Store only the kind, never the URL or any part of it.
+    camera_repo.add(
+        camera_id, {"name": camera.name, "enabled": camera.enabled, "source_kind": kind}
+    )
+    return {
+        "camera_id": camera_id,
+        "name": camera.name,
+        "enabled": camera.enabled,
+        "source_kind": kind,
+    }
+
+
+def _source_kind(source: str) -> str:
+    scheme = urlsplit(source).scheme.lower()
+    return "rtsp" if scheme in ("rtsp", "rtsps") else "device"
+
+
+@router.get(
+    "/ingest/health",
+    tags=["cameras"],
+    summary="Camera ingestion health",
+    description=(
+        "Capture health per camera: state (connecting/online/stale/offline/stopped), frame "
+        "and processing times, retry and drop counters, and a fixed reason code.  Zones that "
+        "are not evaluated are listed under 'geometry', separately from capture state.  "
+        "Never includes stream URLs or credentials."
+    ),
+)
+def ingest_health(request: Request) -> Dict[str, Any]:
+    supervisor = getattr(request.app.state, "ingest", None)
+    if supervisor is None:
+        return {"generated_at": None, "inference_workers": 0, "cameras": []}
+    return cast(Dict[str, Any], supervisor.health())
 
 
 @router.post(
@@ -368,11 +435,18 @@ def add_zone_api(
         # Use the default webcam camera (Phase 0 ensures it exists).
         from app.services.database import ensure_default_camera
 
-        cam = ensure_default_camera(db_session)
+        if zone.camera_id is None:
+            camera_id = ensure_default_camera(db_session).id
+        else:
+            from app.services.database import get_camera
+
+            if get_camera(db_session, zone.camera_id) is None:
+                raise HTTPException(status_code=404, detail="Camera not found")
+            camera_id = zone.camera_id
         try:
             db_zone = create_zone(
                 db_session,
-                camera_id=cam.id,
+                camera_id=camera_id,
                 zone_id=zone.zone_id,
                 name=zone.name,
                 polygon=zone.polygon,
@@ -381,6 +455,7 @@ def add_zone_api(
                 active=zone.active,
                 reference_width=zone.reference_width,
                 reference_height=zone.reference_height,
+                calibration_version=zone.calibration_version,
             )
         except (ValueError, TypeError) as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc

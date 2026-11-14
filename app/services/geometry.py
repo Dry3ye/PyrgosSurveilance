@@ -30,6 +30,7 @@ ASPECT_TOLERANCE = 0.005
 REASON_UNCALIBRATED = "uncalibrated"
 REASON_ASPECT_MISMATCH = "aspect_mismatch"
 REASON_INVALID_FRAME = "invalid_frame"
+REASON_CALIBRATION_CHANGED = "calibration_changed"
 
 
 @dataclass(frozen=True)

@@ -64,7 +64,8 @@ def get_session() -> Generator[Session, None, None]:
         session.close()
 
 
-REQUIRED_ZONE_COLUMNS = ("reference_width", "reference_height")
+REQUIRED_ZONE_COLUMNS = ("reference_width", "reference_height", "calibration_version")
+REQUIRED_INCIDENT_COLUMNS = ("last_observed_at", "interrupted_at", "interruption_reason")
 
 
 def init_db() -> None:
@@ -77,11 +78,16 @@ def init_db() -> None:
     engine = get_engine()
     Base.metadata.create_all(engine)
     inspector = inspect(engine)
-    if "zones" in inspector.get_table_names():
-        columns = {c["name"] for c in inspector.get_columns("zones")}
-        missing = [name for name in REQUIRED_ZONE_COLUMNS if name not in columns]
+    for table, required in (
+        ("zones", REQUIRED_ZONE_COLUMNS),
+        ("incidents", REQUIRED_INCIDENT_COLUMNS),
+    ):
+        if table not in inspector.get_table_names():
+            continue
+        columns = {c["name"] for c in inspector.get_columns(table)}
+        missing = [name for name in required if name not in columns]
         if missing:
             raise RuntimeError(  # noqa: TRY003
-                f"Database schema is out of date: zones is missing {', '.join(missing)}. "
+                f"Database schema is out of date: {table} is missing {', '.join(missing)}. "
                 "Run `alembic upgrade head` before starting the service."
             )

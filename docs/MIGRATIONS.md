@@ -11,6 +11,13 @@ service always target the same file.
 |---|---|
 | `260e28fe4244` | `sites`, `cameras`, `processing_sessions`. Idempotent: skips tables that already exist. |
 | `3f9c2a7b1d4e` | `zones` and `incidents` if missing. `zones.reference_width` and `zones.reference_height` (nullable). |
+| `5b1e7c9d2a80` | Phase 2B. `incidents.last_observed_at`, `incidents.interrupted_at`, `incidents.interruption_reason` (nullable). `zones.calibration_version` (nullable). |
+
+Phase 2B migration (`5b1e7c9d2a80`) is additive. Existing incidents get NULL
+interruption fields, which means "never interrupted". Existing zones get a NULL
+calibration version. A zone with NULL calibration is evaluated only where its
+reference dimensions are set, as described above. The downgrade drops only these
+four columns.
 
 Zones and incidents were created by `create_all` before the migrations included
 them. Any database built by an earlier service version is therefore in one of the

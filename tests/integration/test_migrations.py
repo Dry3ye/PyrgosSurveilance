@@ -21,7 +21,7 @@ from sqlalchemy import create_engine
 
 REPO = Path(__file__).resolve().parents[2]
 INITIAL = "260e28fe4244"
-HEAD = "3f9c2a7b1d4e"
+HEAD = "5b1e7c9d2a80"
 
 PRE_2A_DDL = """
 CREATE TABLE zones (
@@ -239,6 +239,76 @@ def test_service_refuses_pre_2a_database_until_migrated(
     try:
         with pytest.raises(RuntimeError, match="alembic upgrade head"):
             database.init_db()
+    finally:
+        engine.dispose()
+        monkeypatch.setattr(database, "_engine", None)
+
+
+PHASE_2A_HEAD = "3f9c2a7b1d4e"
+
+
+def test_phase_2a_database_upgrades_to_interruption_schema(tmp_path: Path) -> None:
+    """A database at the 2A head (before interruption tracking) upgrades without data loss."""
+    db = tmp_path / "pre2b.db"
+    url = _pre_2a_database(db)
+    _alembic(url, "upgrade", PHASE_2A_HEAD)
+    assert _version(db) == [(PHASE_2A_HEAD,)]
+    assert "interrupted_at" not in _columns(db, "incidents")
+    before = _rows(
+        db,
+        "SELECT id, condition_state, started_at, coverage_gaps FROM incidents ORDER BY id",
+    )
+
+    _alembic(url, "upgrade", "head")
+
+    assert _version(db) == [(HEAD,)]
+    assert {"last_observed_at", "interrupted_at", "interruption_reason"} <= _columns(
+        db, "incidents"
+    )
+    assert "calibration_version" in _columns(db, "zones")
+    after = _rows(
+        db,
+        "SELECT id, condition_state, started_at, coverage_gaps FROM incidents ORDER BY id",
+    )
+    assert after == before
+    nulls = _rows(
+        db,
+        "SELECT last_observed_at, interrupted_at, interruption_reason FROM incidents",
+    )
+    assert all(row == (None, None, None) for row in nulls)  # no invented interruptions
+
+    _alembic(url, "downgrade", PHASE_2A_HEAD)
+    assert "interrupted_at" not in _columns(db, "incidents")
+    assert "calibration_version" not in _columns(db, "zones")
+    assert (
+        _rows(
+            db,
+            "SELECT id, condition_state, started_at, coverage_gaps FROM incidents ORDER BY id",
+        )
+        == before
+    )
+
+
+def test_service_refuses_2a_schema_missing_interruption_columns(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    db = tmp_path / "pre2b_refuse.db"
+    _alembic(_pre_2a_database(db), "upgrade", PHASE_2A_HEAD)
+    engine = create_engine(_url(db))
+    monkeypatch.setattr(database, "_engine", engine)
+    try:
+        # The 2B revision adds zones.calibration_version and the incident interruption
+        # columns; the first missing column is reported.
+        with pytest.raises(RuntimeError, match="out of date.*calibration_version"):
+            database.init_db()
+    finally:
+        engine.dispose()
+        monkeypatch.setattr(database, "_engine", None)
+    _alembic(_url(db), "upgrade", "head")
+    engine = create_engine(_url(db))
+    monkeypatch.setattr(database, "_engine", engine)
+    try:
+        database.init_db()  # now accepted
     finally:
         engine.dispose()
         monkeypatch.setattr(database, "_engine", None)
