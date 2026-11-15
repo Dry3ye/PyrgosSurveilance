@@ -21,7 +21,8 @@ from sqlalchemy import create_engine
 
 REPO = Path(__file__).resolve().parents[2]
 INITIAL = "260e28fe4244"
-HEAD = "5b1e7c9d2a80"
+HEAD = "6a2d8e4f1c35"
+PHASE_2B_HEAD = "5b1e7c9d2a80"
 
 PRE_2A_DDL = """
 CREATE TABLE zones (
@@ -312,3 +313,58 @@ def test_service_refuses_2a_schema_missing_interruption_columns(
     finally:
         engine.dispose()
         monkeypatch.setattr(database, "_engine", None)
+
+
+def test_phase_2b_database_upgrades_to_routing_without_retroactive_alerts(tmp_path: Path) -> None:
+    """A 2B database with a confirmed incident gains routing columns, marked legacy.
+
+    The upgrade must not create notification jobs, so no alert is sent for old incidents.
+    """
+    db = tmp_path / "pre3a.db"
+    url = _pre_2a_database(db)
+    _alembic(url, "upgrade", PHASE_2B_HEAD)
+    import sqlite3
+
+    conn = sqlite3.connect(db)
+    conn.execute(
+        "INSERT INTO sites (id, name, display_timezone, operational_status, created_at) "
+        "VALUES ('site_1', 'Site', 'UTC', 'active', '2026-11-01 00:00:00')"
+    )
+    conn.execute(
+        "INSERT INTO cameras (id, site_id, name, source, enabled, health, created_at, updated_at) "
+        "VALUES ('cam_1', 'site_1', 'Cam', 'rtsp (configured)', 1, 'unknown', "
+        "'2026-11-01 00:00:00', '2026-11-01 00:00:00')"
+    )
+    conn.execute(
+        "INSERT INTO zones (id, zone_id, camera_id, name, polygon_json, severity, "
+        "confirmation_duration_seconds, active, version, created_at, updated_at) "
+        "VALUES ('zpk_1', 'zone-a', 'cam_1', 'Zone A', '[]', 'high', 2.0, 1, 1, "
+        "'2026-11-01 00:00:00', '2026-11-01 00:00:00')"
+    )
+    conn.execute(
+        "INSERT INTO incidents (id, camera_id, track_id, zone_id, condition_state, review_state, "
+        "started_at, confirmed_at, ended_at) VALUES ('inc_old', 'cam_1', 't1', 'zone-a', "
+        "'ended', 'new', '2026-11-02 10:00:00', '2026-11-02 10:00:02', '2026-11-02 10:01:00')"
+    )
+    conn.commit()
+    conn.close()
+
+    before = _rows(db, "SELECT id, condition_state FROM incidents ORDER BY id")
+    assert ("inc_old", "ended") in before
+
+    _alembic(url, "upgrade", "head")
+
+    assert _version(db) == [(HEAD,)]
+    assert _rows(db, "SELECT id, condition_state FROM incidents ORDER BY id") == before
+    # Every incident that existed before the upgrade is legacy: none is ever alerted.
+    assert _rows(db, "SELECT DISTINCT routing_status, severity, contractor_id FROM incidents") == [
+        ("legacy", None, None)
+    ]
+    assert _rows(db, "SELECT COUNT(*) FROM notification_jobs") == [(0,)]
+    assert "incident_severity" in _columns(db, "zones")
+
+    _alembic(url, "downgrade", PHASE_2B_HEAD)
+    assert _version(db) == [(PHASE_2B_HEAD,)]
+    assert _rows(db, "SELECT id, condition_state FROM incidents ORDER BY id") == before
+    assert "routing_status" not in _columns(db, "incidents")
+    assert "incident_severity" not in _columns(db, "zones")

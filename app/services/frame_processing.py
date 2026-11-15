@@ -34,6 +34,13 @@ from app.models.db import Zone, ZoneCondition
 from app.models.detector import Detection
 from app.models.track import Track
 from app.services.geometry import ReferenceFrame, zone_polygon_for_frame
+from app.services.routing import (
+    DETECTION_TYPE_ZONE_PRESENCE,
+    LIVE_SOURCES,
+    ROUTING_NOT_APPLICABLE,
+    ROUTING_PENDING,
+    route_confirmed_incident,
+)
 from app.services.rules import ZoneRuleEvaluator, get_evaluator
 from app.services.tracking import CameraTracker
 from app.services.zones import (
@@ -206,11 +213,18 @@ def apply_zone_changes(
     db_session: Session,
     camera_id: str,
     changes: list[dict[str, Any]],
+    *,
+    source: str | None = None,
 ) -> list[dict[str, Any]]:
     """Apply condition changes to incidents and return incident summaries.
 
     Deduplication: a long violation updates one incident per
     (camera, track, zone) rather than creating a new one per frame.
+
+    ``source`` names where the observations came from (see ``app.services.routing``).
+    Only live sources can create notification jobs.  ``None`` (tests, fixtures) and
+    replay never alert.  The initial alert is written in this transaction, on the
+    first confirmation of an incident.  The caller commits.
     """
     incident_summaries: list[dict[str, Any]] = []
     for change in changes:
@@ -226,7 +240,20 @@ def apply_zone_changes(
         ):
             if incident is None:
                 incident = create_incident(db_session, camera_id, track_id, zone_id)
+                incident.source = source
+                incident.detection_type = DETECTION_TYPE_ZONE_PRESENCE
+                incident.routing_status = (
+                    ROUTING_PENDING if source in LIVE_SOURCES else ROUTING_NOT_APPLICABLE
+                )
+            was_confirmed = incident.confirmed_at is not None
             update_incident_condition(db_session, incident.id, condition_state)
+            if (
+                condition_state == ZoneCondition.active.value
+                and not was_confirmed
+                and source in LIVE_SOURCES
+            ):
+                # First durable confirmation of this incident: one initial alert, same commit.
+                route_confirmed_incident(db_session, incident, source)
         elif condition_state == ZoneCondition.observation_unavailable.value:
             # Interruption: not an exit.  Unconfirmed dwell is kept as an
             # observation_unavailable row with confirmed_at unset.

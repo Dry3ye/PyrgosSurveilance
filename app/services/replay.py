@@ -45,6 +45,7 @@ from app.models.db import DbBase, Incident, Zone
 from app.models.detector import BaseDetector, Detection
 from app.services.database import create_camera
 from app.services.frame_processing import ZoneSession, apply_zone_changes
+from app.services.routing import SOURCE_REPLAY
 from app.services.rules import ZoneRuleEvaluator
 from app.services.tracking import CameraTracker
 from app.services.zones import create_zone, list_zones
@@ -183,7 +184,8 @@ class ReplayRun:
             )
             for issue in issues:
                 self._zone_issues.append({"frame_index": frame.index, **issue})
-            apply_zone_changes(db, self.camera_id, gap_changes + changes)
+            # Replay never alerts: its source is not live.
+            apply_zone_changes(db, self.camera_id, gap_changes + changes, source=SOURCE_REPLAY)
 
         new_events = []
         for change in gap_changes + changes:

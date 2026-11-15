@@ -1,0 +1,43 @@
+# Example contractor routing configuration (Phase 3A).
+#
+# Every address here is a placeholder on an example domain.  Replace them before any
+# production send.  Keep this file outside the repository and point
+# CONTRACTOR_CONFIG_PATH at it.  Recipient addresses are configuration, not secrets.
+# Provider credentials belong in the environment (see docs/NOTIFICATIONS.md).
+#
+# Routing precedence for an incident: zone route, then camera route, then site route.
+# Two contractors on the same scope are rejected when this file is loaded.
+#
+# Zone severities here are seeded explicitly.  A zone without one raises no alert.
+
+[[contractors]]
+contractor_id = "ctr_example_a"          # letters, digits, "_", "-", "."
+name = "Example Contractor A (placeholder)"
+email = "ops-a@example.invalid"          # placeholder address
+status = "active"                         # or "disabled" to suspend delivery
+
+[[contractors]]
+contractor_id = "ctr_example_b"
+name = "Example Contractor B (placeholder)"
+email = "ops-b@example.invalid"
+status = "active"
+
+# Camera scope: every incident from this camera goes to contractor A.
+[[routes]]
+contractor_id = "ctr_example_a"
+scope = "camera"
+scope_id = "cam_north"                    # must match a camera in the camera file
+
+# Zone scope takes precedence over the camera route above.
+[[routes]]
+contractor_id = "ctr_example_b"
+scope = "zone"
+scope_id = "zone-excavation-1"            # zone business key; sync again after creating it
+
+[[zones]]
+zone_id = "zone-excavation-1"
+incident_severity = "major"               # minor or major
+
+[[zones]]
+zone_id = "zone-walkway-1"
+incident_severity = "minor"
