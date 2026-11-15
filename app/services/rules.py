@@ -225,7 +225,11 @@ class ZoneRuleEvaluator:
                     # clear and ended stay as-is.
 
                     if new_state != state["state"]:
-                        changes.append(self._make_change(track_id, zone_def, new_state, now))
+                        change = self._make_change(track_id, zone_def, new_state, now)
+                        if new_state == ZoneCondition.ended.value and entered_at is not None:
+                            # Dwell on the frame clock, so replays at any resolution agree.
+                            change["dwell_seconds"] = now - entered_at
+                        changes.append(change)
                     self._dwell_state[key] = {
                         "state": new_state,
                         "entered_at": entered_at,

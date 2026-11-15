@@ -39,6 +39,23 @@ class Settings(BaseSettings):
     # interrupted.  Dwell and clearance never span a longer gap.
     observation_max_gap_seconds: float = 1.0
 
+    # Live RTSP ingestion (Phase 2B).  Empty path means no RTSP cameras.
+    camera_config_path: str = ""  # TOML file: cameras, stream URLs without credentials
+    inference_workers: int = Field(default=2, ge=1, le=8)  # shared inference pool size
+    rtsp_open_timeout_seconds: float = Field(default=5.0, gt=0, le=60)
+    rtsp_read_timeout_seconds: float = Field(default=5.0, gt=0, le=60)
+    rtsp_backoff_initial_seconds: float = Field(default=1.0, gt=0)
+    rtsp_backoff_max_seconds: float = Field(default=30.0, gt=0)
+    rtsp_backoff_jitter: float = Field(default=0.2, ge=0, le=1)
+    # No frame for this long: the camera is offline.
+    camera_offline_seconds: float = Field(default=5.0, gt=0)
+    # A frame older than this when its turn comes is dropped, not processed.
+    stale_frame_seconds: float = Field(default=1.0, gt=0)
+    # An inference call longer than this is reported as a stall.
+    inference_timeout_seconds: float = Field(default=10.0, gt=0)
+    zone_refresh_seconds: float = Field(default=2.0, gt=0)
+    ingest_shutdown_seconds: float = Field(default=10.0, gt=0)
+
     # Pose estimation settings (C03 Pose estimation: skeleton, head movement, gestures, falls)
     pose_enabled: bool = True
     pose_model_complexity: int = 1  # 0=lite, 1=full, 2=heavy
@@ -97,6 +114,10 @@ class Settings(BaseSettings):
         if self.observation_max_gap_seconds <= 0:
             raise ValueError(  # noqa: TRY003 — validation message for configuration error
                 "OBSERVATION_MAX_GAP_SECONDS must be positive"
+            )
+        if self.rtsp_backoff_max_seconds < self.rtsp_backoff_initial_seconds:
+            raise ValueError(  # noqa: TRY003 — validation message for configuration error
+                "RTSP_BACKOFF_MAX_SECONDS must be at least RTSP_BACKOFF_INITIAL_SECONDS"
             )
         if self.zone_exit_confirmation_seconds < 0:
             raise ValueError(  # noqa: TRY003 — validation message for configuration error

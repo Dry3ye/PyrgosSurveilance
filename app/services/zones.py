@@ -40,6 +40,7 @@ def create_zone(
     active: bool = True,
     reference_width: int | None = None,
     reference_height: int | None = None,
+    calibration_version: str | None = None,
 ) -> Zone:
     """Create a zone.
 
@@ -56,6 +57,7 @@ def create_zone(
         polygon_json=json.dumps(polygon),
         reference_width=reference.width if reference else None,
         reference_height=reference.height if reference else None,
+        calibration_version=calibration_version,
         severity=severity,
         confirmation_duration_seconds=(
             confirmation_duration_seconds
@@ -100,10 +102,21 @@ def update_zone(
     active: bool | None = None,
     reference_width: int | None = None,
     reference_height: int | None = None,
+    calibration_version: str | None = None,
+    revalidate: bool = False,
 ) -> Zone | None:
+    """Update a zone.
+
+    ``revalidate=True`` is the operator's confirmation of the zone under the
+    camera's current calibration.  It requires both reference dimensions and sets
+    ``calibration_version``.  Without it, a changed calibration leaves the zone
+    suspended.
+    """
     zone = get_zone(session, zone_id)
     if zone is None:
         return None
+    if revalidate and (reference_width is None or reference_height is None):
+        raise ValueError("revalidation requires reference_width and reference_height")  # noqa: TRY003
     if reference_width is not None or reference_height is not None:
         # Setting reference dimensions is the operator's confirmation of the
         # frame the polygon was drawn on.  The pair must be complete and the
@@ -130,6 +143,8 @@ def update_zone(
         zone.confirmation_duration_seconds = confirmation_duration_seconds
     if active is not None:
         zone.active = active
+    if revalidate:
+        zone.calibration_version = calibration_version
     zone.version += 1
     session.flush()
     return zone
@@ -186,18 +201,25 @@ def update_incident_condition(
     session: Session,
     incident_id: str,
     condition_state: str,
+    dwell_seconds: float | None = None,
 ) -> Incident | None:
     incident = get_incident(session, incident_id)
     if incident is None:
         return None
     now = datetime.now(timezone.utc)
     incident.condition_state = condition_state
+    if condition_state != ZoneCondition.observation_unavailable.value:
+        # Usable observation: an interruption does not refresh this timestamp.
+        incident.last_observed_at = now
 
     if condition_state == ZoneCondition.active.value and incident.confirmed_at is None:
         incident.confirmed_at = now
     if condition_state == ZoneCondition.ended.value:
         incident.ended_at = now
-        if incident.started_at:
+        if dwell_seconds is not None:
+            incident.duration_seconds = float(dwell_seconds)
+        elif incident.started_at:
+            # Fallback for callers without a frame clock: wall time.
             # SQLite returns naive datetimes; stored values are UTC.
             started = incident.started_at
             if started.tzinfo is None:
@@ -243,6 +265,76 @@ def record_coverage_gap(
     incident.coverage_gaps = json.dumps(gaps)
     session.flush()
     return incident
+
+
+def record_interruption(
+    session: Session,
+    incident_id: str,
+    gap: dict[str, Any],
+    recorded_at: datetime,
+) -> Incident | None:
+    """Record an observation interruption on an incident, idempotently.
+
+    The gap is appended only once per (start, reason).  The first recording sets
+    ``interrupted_at`` and ``interruption_reason``.  A repeated call for the same
+    interruption changes nothing.
+    """
+    incident = get_incident(session, incident_id)
+    if incident is None:
+        return None
+    gaps: list[dict[str, Any]] = (
+        json.loads(incident.coverage_gaps) if incident.coverage_gaps else []
+    )
+    if any(g.get("start") == gap["start"] and g.get("reason") == gap["reason"] for g in gaps):
+        return incident
+    gaps.append(gap)
+    incident.coverage_gaps = json.dumps(gaps)
+    incident.interrupted_at = recorded_at
+    incident.interruption_reason = str(gap["reason"])[:64]
+    session.flush()
+    return incident
+
+
+def reconcile_persisted_incidents(
+    session: Session,
+    *,
+    now: datetime | None = None,
+) -> list[str]:
+    """Close incidents whose owning tracking session did not survive a restart.
+
+    Called once at startup, before any camera worker runs, so no live session can
+    own these incidents.  Each open incident becomes ``observation_unavailable``
+    with reason ``service_restart``.  The unobserved interval runs from the last
+    usable observation to the restart.  Returns the incident IDs changed.  A second
+    call changes nothing, because the incidents are no longer open.
+    """
+    now = now or datetime.now(timezone.utc)
+    open_states = [
+        ZoneCondition.pending_confirmation.value,
+        ZoneCondition.active.value,
+        ZoneCondition.pending_clearance.value,
+    ]
+    rows = (
+        session.execute(select(Incident).where(Incident.condition_state.in_(open_states)))
+        .scalars()
+        .all()
+    )
+    changed: list[str] = []
+    for incident in rows:
+        start = incident.last_observed_at or incident.started_at
+        if start is not None and start.tzinfo is None:
+            start = start.replace(tzinfo=timezone.utc)
+        gap = {
+            "start": start.isoformat() if start else None,
+            "end": now.isoformat(),
+            "reason": "service_restart",
+            "clock": "utc",
+        }
+        incident.condition_state = ZoneCondition.observation_unavailable.value
+        record_interruption(session, incident.id, gap, now)
+        changed.append(incident.id)
+    session.flush()
+    return changed
 
 
 def find_active_incident(

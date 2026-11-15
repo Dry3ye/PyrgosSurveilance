@@ -200,6 +200,8 @@ class Zone(DbBase):
     # Reference frame the polygon was drawn on.  Both are NULL for legacy zones.
     reference_width: Mapped[int | None] = mapped_column(Integer, nullable=True)
     reference_height: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Camera calibration version this zone was last validated under (None = never).
+    calibration_version: Mapped[str | None] = mapped_column(String(64), nullable=True)
     severity: Mapped[str] = mapped_column(String(16), default="high", nullable=False)
     confirmation_duration_seconds: Mapped[float] = mapped_column(default=2.0, nullable=False)
     active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
@@ -238,6 +240,7 @@ class Zone(DbBase):
                 if self.reference_width is not None and self.reference_height is not None
                 else "uncalibrated"
             ),
+            "calibration_version": self.calibration_version,
             "severity": self.severity,
             "confirmation_duration_seconds": self.confirmation_duration_seconds,
             "active": self.active,
@@ -274,6 +277,13 @@ class Incident(DbBase):
     ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     duration_seconds: Mapped[float | None] = mapped_column(Integer, nullable=True)
     coverage_gaps: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Last time a usable observation updated this incident (reconciliation uses it).
+    last_observed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    # Most recent observation interruption.  Distinct from a confirmed exit.
+    interrupted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    interruption_reason: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
     camera: Mapped["Camera"] = relationship(back_populates="incidents")
     zone: Mapped["Zone"] = relationship(back_populates="incidents")
@@ -293,5 +303,11 @@ class Incident(DbBase):
             "ended_at": self.ended_at.isoformat() if self.ended_at else None,
             "duration_seconds": self.duration_seconds,
             "coverage_gaps": json.loads(self.coverage_gaps) if self.coverage_gaps else None,
-            "interrupted": bool(self.coverage_gaps and json.loads(self.coverage_gaps)),
+            "interrupted": self.interrupted_at is not None
+            or bool(self.coverage_gaps and json.loads(self.coverage_gaps)),
+            "interrupted_at": self.interrupted_at.isoformat() if self.interrupted_at else None,
+            "interruption_reason": self.interruption_reason,
+            "last_observed_at": (
+                self.last_observed_at.isoformat() if self.last_observed_at else None
+            ),
         }

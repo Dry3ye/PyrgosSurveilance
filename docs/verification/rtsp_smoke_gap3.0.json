@@ -1,0 +1,272 @@
+{
+  "auth_checks": {
+    "no_key": 401,
+    "wrong_key": 401,
+    "valid_key": 200
+  },
+  "healthy_exit_incidents": [
+    {
+      "condition_state": "active",
+      "duration_seconds": null,
+      "interruption_reason": null
+    },
+    {
+      "condition_state": "active",
+      "duration_seconds": null,
+      "interruption_reason": null
+    },
+    {
+      "condition_state": "ended",
+      "duration_seconds": 3.7012948159999723,
+      "interruption_reason": null
+    },
+    {
+      "condition_state": "ended",
+      "duration_seconds": 3.7012948159999723,
+      "interruption_reason": null
+    }
+  ],
+  "drop_recovery_seconds": 7.06,
+  "cam1_outage_offline_seconds": 15.07,
+  "cam1_outage_interruption_seconds": 15.07,
+  "outage_incidents": [
+    {
+      "condition_state": "observation_unavailable",
+      "interruption_reason": "feed_stalled",
+      "ended_at": null
+    },
+    {
+      "condition_state": "observation_unavailable",
+      "interruption_reason": "feed_stalled",
+      "ended_at": null
+    },
+    {
+      "condition_state": "observation_unavailable",
+      "interruption_reason": "feed_stalled",
+      "ended_at": null
+    },
+    {
+      "condition_state": "observation_unavailable",
+      "interruption_reason": "feed_stalled",
+      "ended_at": null
+    },
+    {
+      "condition_state": "observation_unavailable",
+      "interruption_reason": "feed_stalled",
+      "ended_at": null
+    },
+    {
+      "condition_state": "observation_unavailable",
+      "interruption_reason": "feed_stalled",
+      "ended_at": null
+    },
+    {
+      "condition_state": "observation_unavailable",
+      "interruption_reason": "feed_read_failed",
+      "ended_at": null
+    },
+    {
+      "condition_state": "observation_unavailable",
+      "interruption_reason": "feed_read_failed",
+      "ended_at": null
+    },
+    {
+      "condition_state": "ended",
+      "interruption_reason": null,
+      "ended_at": "2026-11-14T21:05:58.962898"
+    },
+    {
+      "condition_state": "ended",
+      "interruption_reason": null,
+      "ended_at": "2026-11-14T21:05:58.960024"
+    }
+  ],
+  "cam2_outage_offline_seconds": 15.06,
+  "cam1_state_while_cam2_offline": [
+    "online",
+    "online",
+    "online"
+  ],
+  "incident_summary": {
+    "cam1": {
+      "active:-": 2,
+      "ended:-": 4,
+      "observation_unavailable:feed_stalled": 6,
+      "observation_unavailable:feed_read_failed": 2
+    },
+    "cam2": {
+      "pending_confirmation:-": 2,
+      "observation_unavailable:feed_stalled": 6,
+      "observation_unavailable:feed_read_failed": 2
+    }
+  },
+  "shutdown_seconds": 1.518,
+  "environment": {
+    "cpu": "Intel(R) Xeon(R) Processor @ 2.60GHz",
+    "logical_cpus": 2,
+    "memory_mb": 3940,
+    "gpu": "none detected",
+    "python": "3.11.2",
+    "platform": "Linux-6.1.158+-x86_64-with-glibc2.36",
+    "publisher": "local ffmpeg (imageio-ffmpeg) to local relay; no physical camera",
+    "input": "640x360 H.264 at 10 fps",
+    "model": "yolo26n.pt (Ultralytics YOLO, CPU)",
+    "inference_workers": 2,
+    "thresholds": {
+      "offline_after_s": 5.0,
+      "stale_frame_s": 1.0,
+      "max_gap_s": 3.0
+    },
+    "rtsp_read_timeout_s": 5.0
+  },
+  "zone_person_boxes": {
+    "cam1": [
+      59,
+      100,
+      485,
+      356
+    ],
+    "cam2": [
+      199,
+      132,
+      265,
+      303
+    ]
+  },
+  "processing": {
+    "cam1": {
+      "frames_received": 375,
+      "frames_processed": 298,
+      "frames_dropped": 76,
+      "processed_fps_online_median": 7.38,
+      "receive_to_processing_p95_ms_final": 230.7,
+      "receive_to_processing_p95_ms_max_including_warmup": 259.0,
+      "retry_count": 2,
+      "session_number_final": 4
+    },
+    "cam2": {
+      "frames_received": 240,
+      "frames_processed": 181,
+      "frames_dropped": 56,
+      "processed_fps_online_median": 4.74,
+      "receive_to_processing_p95_ms_final": 249.6,
+      "receive_to_processing_p95_ms_max_including_warmup": 295.6,
+      "retry_count": 2,
+      "session_number_final": 4
+    }
+  },
+  "events": [
+    {
+      "t": 0.7,
+      "event": "publishers_started"
+    },
+    {
+      "t": 6.27,
+      "event": "app_ready"
+    },
+    {
+      "t": 9.89,
+      "event": "zone_created",
+      "camera": "cam1",
+      "box": [
+        59,
+        100,
+        485,
+        356
+      ],
+      "geometry": "calibrated"
+    },
+    {
+      "t": 9.9,
+      "event": "zone_created",
+      "camera": "cam2",
+      "box": [
+        199,
+        132,
+        265,
+        303
+      ],
+      "geometry": "calibrated"
+    },
+    {
+      "t": 12.92,
+      "event": "both_online"
+    },
+    {
+      "t": 23.02,
+      "event": "cam1_incident_active"
+    },
+    {
+      "t": 23.03,
+      "event": "cam1_incident_ended"
+    },
+    {
+      "t": 23.03,
+      "event": "inject_drop_connections"
+    },
+    {
+      "t": 23.06,
+      "event": "cam1_degraded_after_drop"
+    },
+    {
+      "t": 30.09,
+      "event": "both_recovered_after_drop"
+    },
+    {
+      "t": 30.1,
+      "event": "cam1_active_before_outage"
+    },
+    {
+      "t": 30.1,
+      "event": "inject_publisher_stop_cam1"
+    },
+    {
+      "t": 45.17,
+      "event": "cam1_offline"
+    },
+    {
+      "t": 45.17,
+      "event": "cam1_incident_interrupted"
+    },
+    {
+      "t": 45.18,
+      "event": "restart_publisher_cam1"
+    },
+    {
+      "t": 50.21,
+      "event": "cam1_recovered"
+    },
+    {
+      "t": 50.21,
+      "event": "inject_publisher_stop_cam2"
+    },
+    {
+      "t": 65.27,
+      "event": "cam2_offline"
+    },
+    {
+      "t": 70.29,
+      "event": "cam2_recovered"
+    },
+    {
+      "t": 70.31,
+      "event": "shutdown_requested"
+    },
+    {
+      "t": 71.83,
+      "event": "app_exited",
+      "seconds": 1.518
+    }
+  ],
+  "checks": {
+    "both_online": true,
+    "cam1_incident_ended": true,
+    "drop_recovered": true,
+    "outage_interrupts_active": true,
+    "cam2_independent": true,
+    "cam2_recovered": true,
+    "no_timeouts": true
+  },
+  "credentials_absent": true,
+  "credential_leaks": []
+}

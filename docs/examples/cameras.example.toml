@@ -1,0 +1,31 @@
+# Example live camera configuration (Phase 2B).
+#
+# Copy to a file outside the repository, for example /etc/pyrgos/cameras.toml, and
+# point CAMERA_CONFIG_PATH at it.  Every value below is a placeholder.
+#
+# Rules:
+# * Stream URLs must not contain credentials.  Put usernames and passwords in the
+#   environment variables named by username_env and password_env.
+# * A camera is ingested only when it has an entry here and enabled = true.
+# * Zones are not evaluated until calibration_version is set and the zones were
+#   created with reference_width and reference_height (see docs/RTSP.md).
+
+[[cameras]]
+camera_id = "cam_north"                 # letters, digits, "_" or "-"; max 64 characters
+name = "North gate (placeholder)"
+enabled = true
+rtsp_url = "rtsp://cam-north.site.example:554/stream1"   # placeholder host
+username_env = "PYRGOS_CAM_NORTH_USER"       # value set in the environment, not here
+password_env = "PYRGOS_CAM_NORTH_PASSWORD"   # value set in the environment, not here
+calibration_version = "YYYY-MM-DD"           # placeholder; record the survey date
+open_timeout_seconds = 5.0                   # optional, 0 < value <= 60
+read_timeout_seconds = 5.0                   # optional, 0 < value <= 60
+
+[[cameras]]
+camera_id = "cam_yard"
+name = "Yard (placeholder)"
+enabled = false                              # registered but not ingested
+rtsp_url = "rtsp://cam-yard.site.example:554/stream1"
+username_env = "PYRGOS_CAM_YARD_USER"
+password_env = "PYRGOS_CAM_YARD_PASSWORD"
+calibration_version = "YYYY-MM-DD"

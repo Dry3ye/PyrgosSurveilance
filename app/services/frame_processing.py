@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import json
 import time
+from datetime import datetime, timezone
 from typing import Any
 
 from sqlalchemy.orm import Session
@@ -38,11 +39,12 @@ from app.services.tracking import CameraTracker
 from app.services.zones import (
     create_incident,
     find_active_incident,
-    record_coverage_gap,
+    record_interruption,
     update_incident_condition,
 )
 
 REASON_OBSERVATION_GAP = "observation_gap"
+REASON_CALIBRATION_CHANGED = "calibration_changed"
 
 
 def advance_tracks(
@@ -55,7 +57,11 @@ def advance_tracks(
 
 
 class ZoneSession:
-    """Per-camera zone evaluation state that spans frames."""
+    """Per-camera zone evaluation state that spans frames.
+
+    Not thread-safe.  Callers that share a session across threads must hold
+    their own lock (the live camera worker does).
+    """
 
     def __init__(
         self,
@@ -68,32 +74,49 @@ class ZoneSession:
         self.evaluator = evaluator
         # None disables gap detection (webcam input is client-driven).
         self.max_gap_seconds = max_gap_seconds
-        # Number of tracking sessions started by observation gaps so far.
+        # Number of tracking sessions started by observation gaps or invalidation.
         self.session_number = 0
         self.last_observation: float | None = None
         # zone primary key -> reason the zone is suspended.
         self._suspended: dict[str, str] = {}
 
+    @property
+    def has_open_session(self) -> bool:
+        """True while the current tracking session has received observations."""
+        return self.last_observation is not None
+
+    def invalidate(self, reason: str, now: float) -> list[dict[str, Any]]:
+        """End the current tracking session because observation stopped.
+
+        Open conditions become ``observation_unavailable`` with ``reason``.
+        Dwell timers are discarded, so the next session starts clean.  Calling
+        this again with no open session returns no changes.
+        """
+        if self.last_observation is None:
+            return []
+        gap_start = self.last_observation
+        changes = self.evaluator.interrupt(
+            reason=reason,
+            gap_start=gap_start,
+            gap_end=now,
+        )
+        self.evaluator.clear_session()
+        self.session_number += 1
+        self.last_observation = None
+        return changes
+
     def observe(self, frame_time: float) -> tuple[bool, list[dict[str, Any]]]:
         """Check the observation gap before a frame is tracked.
 
         Returns ``(new_session, changes)``.  When ``new_session`` is True the
-        caller must start a fresh tracker; ``changes`` interrupt open
+        caller must start a fresh tracker.  ``changes`` interrupt open
         conditions from the previous session and must be applied.
         """
         if self.max_gap_seconds is None or self.last_observation is None:
             return False, []
         if frame_time - self.last_observation <= self.max_gap_seconds:
             return False, []
-        gap_start = self.last_observation
-        changes = self.evaluator.interrupt(
-            reason=REASON_OBSERVATION_GAP,
-            gap_start=gap_start,
-            gap_end=frame_time,
-        )
-        self.evaluator.clear_session()
-        self.session_number += 1
-        self.last_observation = None
+        changes = self.invalidate(REASON_OBSERVATION_GAP, frame_time)
         return True, changes
 
     def evaluate(
@@ -105,11 +128,15 @@ class ZoneSession:
         frame_height: int,
         *,
         require_reference: bool,
+        calibration_version: str | None = None,
     ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
         """Evaluate one frame and return ``(changes, zone_issues)``.
 
         ``zone_issues`` lists zones that are not evaluated on this frame, with a
-        reason code (``uncalibrated``, ``aspect_mismatch``, ...).
+        reason code (``uncalibrated``, ``aspect_mismatch``, ``calibration_changed``).
+
+        ``calibration_version`` is the camera's current calibration.  When it is
+        given, a zone validated under a different version is suspended.
         """
         now = frame_time if frame_time is not None else time.perf_counter()
         usable: list[Zone] = []
@@ -130,6 +157,13 @@ class ZoneSession:
                 frame_height,
                 require_reference=require_reference,
             )
+            if (
+                reason is None
+                and calibration_version is not None
+                and reference is not None
+                and zone.calibration_version != calibration_version
+            ):
+                polygon, reason = None, REASON_CALIBRATION_CHANGED
             prev = self._suspended.get(zone.id)
             if reason is None and polygon is not None:
                 usable.append(zone)
@@ -140,7 +174,7 @@ class ZoneSession:
 
             issues.append({"zone_id": zone.zone_id, "reason": reason})
             if prev != reason:
-                # Geometry changed: interrupt open conditions for this zone only.
+                # Geometry or calibration changed: interrupt open conditions for this zone only.
                 changes.extend(
                     self.evaluator.interrupt(
                         reason=f"geometry_{reason}",
@@ -203,10 +237,20 @@ def apply_zone_changes(
                     "end": None,
                     "reason": "observation_unavailable",
                 }
-                record_coverage_gap(db_session, incident.id, gap)
+                record_interruption(
+                    db_session,
+                    incident.id,
+                    {**gap, "clock": gap.get("clock", "monotonic")},
+                    datetime.now(timezone.utc),
+                )
         elif incident is not None:
             # ended, pending_clearance, and clear all update an existing incident.
-            update_incident_condition(db_session, incident.id, condition_state)
+            update_incident_condition(
+                db_session,
+                incident.id,
+                condition_state,
+                dwell_seconds=change.get("dwell_seconds"),
+            )
 
         if incident is not None:
             incident_summaries.append(incident.to_dict())
