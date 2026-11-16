@@ -1,0 +1,293 @@
+{"event": "opened", "time_base": "1/90000", "codec": "h264", "avg_rate": "10", "wall0": 1794817546.721798}
+{"event": "packet", "t": 3.6431, "pts": 135000, "dts": 135000, "pts_s": 1.5, "size": 10930, "keyframe": false}
+{"event": "packet", "t": 3.6446, "pts": 9000, "dts": 9000, "pts_s": 0.1, "size": 10531, "keyframe": false}
+{"event": "packet", "t": 3.6452, "pts": 18000, "dts": 18000, "pts_s": 0.2, "size": 11605, "keyframe": false}
+{"event": "packet", "t": 3.6457, "pts": 27000, "dts": 27000, "pts_s": 0.3, "size": 11158, "keyframe": false}
+{"event": "packet", "t": 3.6463, "pts": 36000, "dts": 36000, "pts_s": 0.4, "size": 11289, "keyframe": false}
+{"event": "packet", "t": 3.6469, "pts": 45000, "dts": 45000, "pts_s": 0.5, "size": 11353, "keyframe": false}
+{"event": "packet", "t": 3.6475, "pts": 54000, "dts": 54000, "pts_s": 0.6, "size": 11383, "keyframe": false}
+{"event": "packet", "t": 3.6479, "pts": 63000, "dts": 63000, "pts_s": 0.7, "size": 11492, "keyframe": false}
+{"event": "packet", "t": 3.6484, "pts": 72000, "dts": 72000, "pts_s": 0.8, "size": 23571, "keyframe": true}
+{"event": "frame", "t": 3.6489, "pts": 72000, "pts_s": 0.8}
+{"event": "packet", "t": 3.649, "pts": 81000, "dts": 81000, "pts_s": 0.9, "size": 10458, "keyframe": false}
+{"event": "frame", "t": 3.6494, "pts": 81000, "pts_s": 0.9}
+{"event": "packet", "t": 3.6495, "pts": 90000, "dts": 90000, "pts_s": 1.0, "size": 10050, "keyframe": false}
+{"event": "frame", "t": 3.6499, "pts": 90000, "pts_s": 1.0}
+{"event": "packet", "t": 3.6499, "pts": 99000, "dts": 99000, "pts_s": 1.1, "size": 10430, "keyframe": false}
+{"event": "frame", "t": 3.6503, "pts": 99000, "pts_s": 1.1}
+{"event": "packet", "t": 3.6503, "pts": 108000, "dts": 108000, "pts_s": 1.2, "size": 11260, "keyframe": false}
+{"event": "frame", "t": 3.6507, "pts": 108000, "pts_s": 1.2}
+{"event": "packet", "t": 3.6508, "pts": 117000, "dts": 117000, "pts_s": 1.3, "size": 11153, "keyframe": false}
+{"event": "frame", "t": 3.6511, "pts": 117000, "pts_s": 1.3}
+{"event": "packet", "t": 3.6512, "pts": 126000, "dts": 126000, "pts_s": 1.4, "size": 11787, "keyframe": false}
+{"event": "frame", "t": 3.6516, "pts": 126000, "pts_s": 1.4}
+{"event": "packet", "t": 3.6517, "pts": 135000, "dts": 135000, "pts_s": 1.5, "size": 11691, "keyframe": false}
+{"event": "frame", "t": 3.652, "pts": 135000, "pts_s": 1.5}
+{"event": "packet", "t": 3.6521, "pts": 144000, "dts": 144000, "pts_s": 1.6, "size": 12461, "keyframe": false}
+{"event": "frame", "t": 3.6525, "pts": 144000, "pts_s": 1.6}
+{"event": "packet", "t": 3.6525, "pts": 153000, "dts": 153000, "pts_s": 1.7, "size": 11948, "keyframe": false}
+{"event": "frame", "t": 3.6529, "pts": 153000, "pts_s": 1.7}
+{"event": "packet", "t": 3.6529, "pts": 162000, "dts": 162000, "pts_s": 1.8, "size": 22915, "keyframe": true}
+{"event": "frame", "t": 3.6535, "pts": 162000, "pts_s": 1.8}
+{"event": "packet", "t": 3.6535, "pts": 171000, "dts": 171000, "pts_s": 1.9, "size": 10480, "keyframe": false}
+{"event": "frame", "t": 3.6539, "pts": 171000, "pts_s": 1.9}
+{"event": "packet", "t": 3.654, "pts": 180000, "dts": 180000, "pts_s": 2.0, "size": 10668, "keyframe": false}
+{"event": "frame", "t": 3.6544, "pts": 180000, "pts_s": 2.0}
+{"event": "packet", "t": 3.6544, "pts": 189000, "dts": 189000, "pts_s": 2.1, "size": 10057, "keyframe": false}
+{"event": "frame", "t": 3.6548, "pts": 189000, "pts_s": 2.1}
+{"event": "packet", "t": 3.6549, "pts": 198000, "dts": 198000, "pts_s": 2.2, "size": 10797, "keyframe": false}
+{"event": "frame", "t": 3.6554, "pts": 198000, "pts_s": 2.2}
+{"event": "packet", "t": 3.6554, "pts": 207000, "dts": 207000, "pts_s": 2.3, "size": 9809, "keyframe": false}
+{"event": "frame", "t": 3.6558, "pts": 207000, "pts_s": 2.3}
+{"event": "packet", "t": 3.6559, "pts": 216000, "dts": 216000, "pts_s": 2.4, "size": 10075, "keyframe": false}
+{"event": "frame", "t": 3.6563, "pts": 216000, "pts_s": 2.4}
+{"event": "packet", "t": 3.6564, "pts": 225000, "dts": 225000, "pts_s": 2.5, "size": 10550, "keyframe": false}
+{"event": "frame", "t": 3.6568, "pts": 225000, "pts_s": 2.5}
+{"event": "packet", "t": 3.6569, "pts": 234000, "dts": 234000, "pts_s": 2.6, "size": 10265, "keyframe": false}
+{"event": "frame", "t": 3.6574, "pts": 234000, "pts_s": 2.6}
+{"event": "packet", "t": 3.6574, "pts": 243000, "dts": 243000, "pts_s": 2.7, "size": 10745, "keyframe": false}
+{"event": "frame", "t": 3.6579, "pts": 243000, "pts_s": 2.7}
+{"event": "packet", "t": 3.658, "pts": 252000, "dts": 252000, "pts_s": 2.8, "size": 23515, "keyframe": true}
+{"event": "frame", "t": 3.6586, "pts": 252000, "pts_s": 2.8}
+{"event": "packet", "t": 3.6587, "pts": 261000, "dts": 261000, "pts_s": 2.9, "size": 10312, "keyframe": false}
+{"event": "frame", "t": 3.6593, "pts": 261000, "pts_s": 2.9}
+{"event": "packet", "t": 3.6593, "pts": 270000, "dts": 270000, "pts_s": 3.0, "size": 10248, "keyframe": false}
+{"event": "frame", "t": 3.6598, "pts": 270000, "pts_s": 3.0}
+{"event": "packet", "t": 3.6598, "pts": 279000, "dts": 279000, "pts_s": 3.1, "size": 10634, "keyframe": false}
+{"event": "frame", "t": 3.6604, "pts": 279000, "pts_s": 3.1}
+{"event": "packet", "t": 3.6604, "pts": 288000, "dts": 288000, "pts_s": 3.2, "size": 10741, "keyframe": false}
+{"event": "frame", "t": 3.6609, "pts": 288000, "pts_s": 3.2}
+{"event": "packet", "t": 3.661, "pts": 297000, "dts": 297000, "pts_s": 3.3, "size": 10236, "keyframe": false}
+{"event": "frame", "t": 3.6615, "pts": 297000, "pts_s": 3.3}
+{"event": "packet", "t": 3.6615, "pts": 306000, "dts": 306000, "pts_s": 3.4, "size": 10622, "keyframe": false}
+{"event": "frame", "t": 3.662, "pts": 306000, "pts_s": 3.4}
+{"event": "packet", "t": 3.6621, "pts": 315000, "dts": 315000, "pts_s": 3.5, "size": 10714, "keyframe": false}
+{"event": "frame", "t": 3.6626, "pts": 315000, "pts_s": 3.5}
+{"event": "packet", "t": 3.7304, "pts": 324000, "dts": 324000, "pts_s": 3.6, "size": 10793, "keyframe": false}
+{"event": "frame", "t": 3.7313, "pts": 324000, "pts_s": 3.6}
+{"event": "packet", "t": 3.8304, "pts": 333000, "dts": 333000, "pts_s": 3.7, "size": 11295, "keyframe": false}
+{"event": "frame", "t": 3.8312, "pts": 333000, "pts_s": 3.7}
+{"event": "packet", "t": 3.9304, "pts": 342000, "dts": 342000, "pts_s": 3.8, "size": 24251, "keyframe": true}
+{"event": "frame", "t": 3.9314, "pts": 342000, "pts_s": 3.8}
+{"event": "packet", "t": 4.0309, "pts": 351000, "dts": 351000, "pts_s": 3.9, "size": 10779, "keyframe": false}
+{"event": "frame", "t": 4.0317, "pts": 351000, "pts_s": 3.9}
+{"event": "packet", "t": 4.1302, "pts": 360000, "dts": 360000, "pts_s": 4.0, "size": 10945, "keyframe": false}
+{"event": "frame", "t": 4.1308, "pts": 360000, "pts_s": 4.0}
+{"event": "packet", "t": 4.2303, "pts": 369000, "dts": 369000, "pts_s": 4.1, "size": 10970, "keyframe": false}
+{"event": "frame", "t": 4.2311, "pts": 369000, "pts_s": 4.1}
+{"event": "packet", "t": 4.3303, "pts": 378000, "dts": 378000, "pts_s": 4.2, "size": 11804, "keyframe": false}
+{"event": "frame", "t": 4.3311, "pts": 378000, "pts_s": 4.2}
+{"event": "packet", "t": 4.4301, "pts": 387000, "dts": 387000, "pts_s": 4.3, "size": 11307, "keyframe": false}
+{"event": "frame", "t": 4.4307, "pts": 387000, "pts_s": 4.3}
+{"event": "packet", "t": 4.5303, "pts": 396000, "dts": 396000, "pts_s": 4.4, "size": 10658, "keyframe": false}
+{"event": "frame", "t": 4.531, "pts": 396000, "pts_s": 4.4}
+{"event": "packet", "t": 4.6304, "pts": 405000, "dts": 405000, "pts_s": 4.5, "size": 11520, "keyframe": false}
+{"event": "frame", "t": 4.6313, "pts": 405000, "pts_s": 4.5}
+{"event": "packet", "t": 4.731, "pts": 414000, "dts": 414000, "pts_s": 4.6, "size": 10892, "keyframe": false}
+{"event": "frame", "t": 4.7318, "pts": 414000, "pts_s": 4.6}
+{"event": "packet", "t": 4.8303, "pts": 423000, "dts": 423000, "pts_s": 4.7, "size": 10974, "keyframe": false}
+{"event": "frame", "t": 4.831, "pts": 423000, "pts_s": 4.7}
+{"event": "packet", "t": 4.9303, "pts": 432000, "dts": 432000, "pts_s": 4.8, "size": 24414, "keyframe": true}
+{"event": "frame", "t": 4.9314, "pts": 432000, "pts_s": 4.8}
+{"event": "packet", "t": 5.0305, "pts": 441000, "dts": 441000, "pts_s": 4.9, "size": 9961, "keyframe": false}
+{"event": "frame", "t": 5.0313, "pts": 441000, "pts_s": 4.9}
+{"event": "packet", "t": 5.1302, "pts": 450000, "dts": 450000, "pts_s": 5.0, "size": 10394, "keyframe": false}
+{"event": "frame", "t": 5.1309, "pts": 450000, "pts_s": 5.0}
+{"event": "packet", "t": 5.2309, "pts": 459000, "dts": 459000, "pts_s": 5.1, "size": 10556, "keyframe": false}
+{"event": "frame", "t": 5.2317, "pts": 459000, "pts_s": 5.1}
+{"event": "packet", "t": 5.3308, "pts": 468000, "dts": 468000, "pts_s": 5.2, "size": 11084, "keyframe": false}
+{"event": "frame", "t": 5.3316, "pts": 468000, "pts_s": 5.2}
+{"event": "packet", "t": 5.4315, "pts": 477000, "dts": 477000, "pts_s": 5.3, "size": 11011, "keyframe": false}
+{"event": "frame", "t": 5.4321, "pts": 477000, "pts_s": 5.3}
+{"event": "packet", "t": 5.5307, "pts": 486000, "dts": 486000, "pts_s": 5.4, "size": 11674, "keyframe": false}
+{"event": "frame", "t": 5.5314, "pts": 486000, "pts_s": 5.4}
+{"event": "packet", "t": 5.6306, "pts": 495000, "dts": 495000, "pts_s": 5.5, "size": 11602, "keyframe": false}
+{"event": "frame", "t": 5.6313, "pts": 495000, "pts_s": 5.5}
+{"event": "packet", "t": 5.7298, "pts": 504000, "dts": 504000, "pts_s": 5.6, "size": 11763, "keyframe": false}
+{"event": "frame", "t": 5.7305, "pts": 504000, "pts_s": 5.6}
+{"event": "packet", "t": 5.8303, "pts": 513000, "dts": 513000, "pts_s": 5.7, "size": 11241, "keyframe": false}
+{"event": "frame", "t": 5.8316, "pts": 513000, "pts_s": 5.7}
+{"event": "packet", "t": 5.9313, "pts": 522000, "dts": 522000, "pts_s": 5.8, "size": 22273, "keyframe": true}
+{"event": "frame", "t": 5.9324, "pts": 522000, "pts_s": 5.8}
+{"event": "packet", "t": 6.0306, "pts": 531000, "dts": 531000, "pts_s": 5.9, "size": 10635, "keyframe": false}
+{"event": "frame", "t": 6.0314, "pts": 531000, "pts_s": 5.9}
+{"event": "packet", "t": 6.1312, "pts": 540000, "dts": 540000, "pts_s": 6.0, "size": 10567, "keyframe": false}
+{"event": "frame", "t": 6.132, "pts": 540000, "pts_s": 6.0}
+{"event": "packet", "t": 6.2311, "pts": 549000, "dts": 549000, "pts_s": 6.1, "size": 10042, "keyframe": false}
+{"event": "frame", "t": 6.2319, "pts": 549000, "pts_s": 6.1}
+{"event": "packet", "t": 6.3305, "pts": 558000, "dts": 558000, "pts_s": 6.2, "size": 10341, "keyframe": false}
+{"event": "frame", "t": 6.3314, "pts": 558000, "pts_s": 6.2}
+{"event": "packet", "t": 6.4306, "pts": 567000, "dts": 567000, "pts_s": 6.3, "size": 9665, "keyframe": false}
+{"event": "frame", "t": 6.4314, "pts": 567000, "pts_s": 6.3}
+{"event": "packet", "t": 6.5306, "pts": 576000, "dts": 576000, "pts_s": 6.4, "size": 9564, "keyframe": false}
+{"event": "frame", "t": 6.5315, "pts": 576000, "pts_s": 6.4}
+{"event": "packet", "t": 6.6306, "pts": 585000, "dts": 585000, "pts_s": 6.5, "size": 9684, "keyframe": false}
+{"event": "frame", "t": 6.6313, "pts": 585000, "pts_s": 6.5}
+{"event": "packet", "t": 6.7308, "pts": 594000, "dts": 594000, "pts_s": 6.6, "size": 9394, "keyframe": false}
+{"event": "frame", "t": 6.7317, "pts": 594000, "pts_s": 6.6}
+{"event": "packet", "t": 6.8304, "pts": 603000, "dts": 603000, "pts_s": 6.7, "size": 10130, "keyframe": false}
+{"event": "frame", "t": 6.8313, "pts": 603000, "pts_s": 6.7}
+{"event": "packet", "t": 6.9308, "pts": 612000, "dts": 612000, "pts_s": 6.8, "size": 21948, "keyframe": true}
+{"event": "frame", "t": 6.9319, "pts": 612000, "pts_s": 6.8}
+{"event": "packet", "t": 7.0313, "pts": 621000, "dts": 621000, "pts_s": 6.9, "size": 10423, "keyframe": false}
+{"event": "frame", "t": 7.0322, "pts": 621000, "pts_s": 6.9}
+{"event": "packet", "t": 7.131, "pts": 630000, "dts": 630000, "pts_s": 7.0, "size": 10314, "keyframe": false}
+{"event": "frame", "t": 7.1319, "pts": 630000, "pts_s": 7.0}
+{"event": "packet", "t": 7.231, "pts": 639000, "dts": 639000, "pts_s": 7.1, "size": 9883, "keyframe": false}
+{"event": "frame", "t": 7.232, "pts": 639000, "pts_s": 7.1}
+{"event": "packet", "t": 7.3311, "pts": 648000, "dts": 648000, "pts_s": 7.2, "size": 10611, "keyframe": false}
+{"event": "frame", "t": 7.3321, "pts": 648000, "pts_s": 7.2}
+{"event": "packet", "t": 7.4311, "pts": 657000, "dts": 657000, "pts_s": 7.3, "size": 10039, "keyframe": false}
+{"event": "frame", "t": 7.4318, "pts": 657000, "pts_s": 7.3}
+{"event": "packet", "t": 7.5306, "pts": 666000, "dts": 666000, "pts_s": 7.4, "size": 10038, "keyframe": false}
+{"event": "frame", "t": 7.5316, "pts": 666000, "pts_s": 7.4}
+{"event": "packet", "t": 7.6303, "pts": 675000, "dts": 675000, "pts_s": 7.5, "size": 9728, "keyframe": false}
+{"event": "frame", "t": 7.631, "pts": 675000, "pts_s": 7.5}
+{"event": "packet", "t": 7.7311, "pts": 684000, "dts": 684000, "pts_s": 7.6, "size": 10262, "keyframe": false}
+{"event": "frame", "t": 7.7322, "pts": 684000, "pts_s": 7.6}
+{"event": "packet", "t": 7.8313, "pts": 693000, "dts": 693000, "pts_s": 7.7, "size": 10131, "keyframe": false}
+{"event": "frame", "t": 7.8322, "pts": 693000, "pts_s": 7.7}
+{"event": "packet", "t": 7.9313, "pts": 702000, "dts": 702000, "pts_s": 7.8, "size": 21744, "keyframe": true}
+{"event": "frame", "t": 7.9323, "pts": 702000, "pts_s": 7.8}
+{"event": "packet", "t": 8.0307, "pts": 711000, "dts": 711000, "pts_s": 7.9, "size": 10587, "keyframe": false}
+{"event": "frame", "t": 8.0317, "pts": 711000, "pts_s": 7.9}
+{"event": "packet", "t": 8.1313, "pts": 720000, "dts": 720000, "pts_s": 8.0, "size": 10458, "keyframe": false}
+{"event": "frame", "t": 8.1322, "pts": 720000, "pts_s": 8.0}
+{"event": "packet", "t": 8.2305, "pts": 729000, "dts": 729000, "pts_s": 8.1, "size": 11048, "keyframe": false}
+{"event": "frame", "t": 8.2313, "pts": 729000, "pts_s": 8.1}
+{"event": "packet", "t": 8.3303, "pts": 738000, "dts": 738000, "pts_s": 8.2, "size": 11600, "keyframe": false}
+{"event": "frame", "t": 8.3313, "pts": 738000, "pts_s": 8.2}
+{"event": "packet", "t": 8.4306, "pts": 747000, "dts": 747000, "pts_s": 8.3, "size": 10506, "keyframe": false}
+{"event": "frame", "t": 8.4315, "pts": 747000, "pts_s": 8.3}
+{"event": "packet", "t": 8.5306, "pts": 756000, "dts": 756000, "pts_s": 8.4, "size": 10795, "keyframe": false}
+{"event": "frame", "t": 8.5314, "pts": 756000, "pts_s": 8.4}
+{"event": "packet", "t": 8.6302, "pts": 765000, "dts": 765000, "pts_s": 8.5, "size": 10998, "keyframe": false}
+{"event": "frame", "t": 8.6308, "pts": 765000, "pts_s": 8.5}
+{"event": "packet", "t": 8.7304, "pts": 774000, "dts": 774000, "pts_s": 8.6, "size": 10098, "keyframe": false}
+{"event": "frame", "t": 8.7313, "pts": 774000, "pts_s": 8.6}
+{"event": "packet", "t": 8.8304, "pts": 783000, "dts": 783000, "pts_s": 8.7, "size": 10358, "keyframe": false}
+{"event": "frame", "t": 8.8311, "pts": 783000, "pts_s": 8.7}
+{"event": "packet", "t": 8.9306, "pts": 792000, "dts": 792000, "pts_s": 8.8, "size": 23955, "keyframe": true}
+{"event": "frame", "t": 8.9316, "pts": 792000, "pts_s": 8.8}
+{"event": "packet", "t": 9.0304, "pts": 801000, "dts": 801000, "pts_s": 8.9, "size": 9517, "keyframe": false}
+{"event": "frame", "t": 9.0311, "pts": 801000, "pts_s": 8.9}
+{"event": "packet", "t": 9.1297, "pts": 810000, "dts": 810000, "pts_s": 9.0, "size": 9865, "keyframe": false}
+{"event": "frame", "t": 9.1303, "pts": 810000, "pts_s": 9.0}
+{"event": "packet", "t": 9.2298, "pts": 819000, "dts": 819000, "pts_s": 9.1, "size": 10154, "keyframe": false}
+{"event": "frame", "t": 9.2304, "pts": 819000, "pts_s": 9.1}
+{"event": "packet", "t": 9.3303, "pts": 828000, "dts": 828000, "pts_s": 9.2, "size": 10850, "keyframe": false}
+{"event": "frame", "t": 9.3309, "pts": 828000, "pts_s": 9.2}
+{"event": "packet", "t": 9.4303, "pts": 837000, "dts": 837000, "pts_s": 9.3, "size": 10887, "keyframe": false}
+{"event": "frame", "t": 9.4309, "pts": 837000, "pts_s": 9.3}
+{"event": "packet", "t": 9.5298, "pts": 846000, "dts": 846000, "pts_s": 9.4, "size": 11283, "keyframe": false}
+{"event": "frame", "t": 9.5304, "pts": 846000, "pts_s": 9.4}
+{"event": "packet", "t": 9.6311, "pts": 855000, "dts": 855000, "pts_s": 9.5, "size": 11003, "keyframe": false}
+{"event": "frame", "t": 9.6319, "pts": 855000, "pts_s": 9.5}
+{"event": "packet", "t": 9.7313, "pts": 864000, "dts": 864000, "pts_s": 9.6, "size": 10914, "keyframe": false}
+{"event": "frame", "t": 9.732, "pts": 864000, "pts_s": 9.6}
+{"event": "packet", "t": 9.8305, "pts": 873000, "dts": 873000, "pts_s": 9.7, "size": 10563, "keyframe": false}
+{"event": "frame", "t": 9.8311, "pts": 873000, "pts_s": 9.7}
+{"event": "packet", "t": 9.931, "pts": 882000, "dts": 882000, "pts_s": 9.8, "size": 21807, "keyframe": true}
+{"event": "frame", "t": 9.932, "pts": 882000, "pts_s": 9.8}
+{"event": "packet", "t": 10.0311, "pts": 891000, "dts": 891000, "pts_s": 9.9, "size": 9703, "keyframe": false}
+{"event": "frame", "t": 10.0319, "pts": 891000, "pts_s": 9.9}
+{"event": "packet", "t": 10.1304, "pts": 900000, "dts": 900000, "pts_s": 10.0, "size": 9838, "keyframe": false}
+{"event": "frame", "t": 10.1313, "pts": 900000, "pts_s": 10.0}
+{"event": "packet", "t": 10.2309, "pts": 909000, "dts": 909000, "pts_s": 10.1, "size": 9877, "keyframe": false}
+{"event": "frame", "t": 10.2317, "pts": 909000, "pts_s": 10.1}
+{"event": "packet", "t": 10.3309, "pts": 918000, "dts": 918000, "pts_s": 10.2, "size": 10526, "keyframe": false}
+{"event": "frame", "t": 10.3317, "pts": 918000, "pts_s": 10.2}
+{"event": "packet", "t": 10.431, "pts": 927000, "dts": 927000, "pts_s": 10.3, "size": 9392, "keyframe": false}
+{"event": "frame", "t": 10.4317, "pts": 927000, "pts_s": 10.3}
+{"event": "packet", "t": 10.5307, "pts": 936000, "dts": 936000, "pts_s": 10.4, "size": 9674, "keyframe": false}
+{"event": "frame", "t": 10.5316, "pts": 936000, "pts_s": 10.4}
+{"event": "packet", "t": 10.6315, "pts": 945000, "dts": 945000, "pts_s": 10.5, "size": 9883, "keyframe": false}
+{"event": "frame", "t": 10.6325, "pts": 945000, "pts_s": 10.5}
+{"event": "packet", "t": 10.7306, "pts": 954000, "dts": 954000, "pts_s": 10.6, "size": 10175, "keyframe": false}
+{"event": "frame", "t": 10.7316, "pts": 954000, "pts_s": 10.6}
+{"event": "packet", "t": 10.8303, "pts": 963000, "dts": 963000, "pts_s": 10.7, "size": 9945, "keyframe": false}
+{"event": "frame", "t": 10.8313, "pts": 963000, "pts_s": 10.7}
+{"event": "packet", "t": 10.9308, "pts": 972000, "dts": 972000, "pts_s": 10.8, "size": 21203, "keyframe": true}
+{"event": "frame", "t": 10.9319, "pts": 972000, "pts_s": 10.8}
+{"event": "packet", "t": 11.03, "pts": 981000, "dts": 981000, "pts_s": 10.9, "size": 10300, "keyframe": false}
+{"event": "frame", "t": 11.0309, "pts": 981000, "pts_s": 10.9}
+{"event": "packet", "t": 11.1306, "pts": 990000, "dts": 990000, "pts_s": 11.0, "size": 9414, "keyframe": false}
+{"event": "frame", "t": 11.1314, "pts": 990000, "pts_s": 11.0}
+{"event": "packet", "t": 11.2306, "pts": 999000, "dts": 999000, "pts_s": 11.1, "size": 9485, "keyframe": false}
+{"event": "frame", "t": 11.2314, "pts": 999000, "pts_s": 11.1}
+{"event": "packet", "t": 11.3304, "pts": 1008000, "dts": 1008000, "pts_s": 11.2, "size": 11119, "keyframe": false}
+{"event": "frame", "t": 11.3311, "pts": 1008000, "pts_s": 11.2}
+{"event": "packet", "t": 11.4304, "pts": 1017000, "dts": 1017000, "pts_s": 11.3, "size": 10894, "keyframe": false}
+{"event": "frame", "t": 11.4311, "pts": 1017000, "pts_s": 11.3}
+{"event": "packet", "t": 11.5305, "pts": 1026000, "dts": 1026000, "pts_s": 11.4, "size": 10628, "keyframe": false}
+{"event": "frame", "t": 11.5313, "pts": 1026000, "pts_s": 11.4}
+{"event": "packet", "t": 11.6307, "pts": 1035000, "dts": 1035000, "pts_s": 11.5, "size": 10428, "keyframe": false}
+{"event": "frame", "t": 11.6317, "pts": 1035000, "pts_s": 11.5}
+{"event": "packet", "t": 11.73, "pts": 1044000, "dts": 1044000, "pts_s": 11.6, "size": 10803, "keyframe": false}
+{"event": "frame", "t": 11.7307, "pts": 1044000, "pts_s": 11.6}
+{"event": "packet", "t": 11.8305, "pts": 1053000, "dts": 1053000, "pts_s": 11.7, "size": 10243, "keyframe": false}
+{"event": "frame", "t": 11.8314, "pts": 1053000, "pts_s": 11.7}
+{"event": "packet", "t": 11.9311, "pts": 1062000, "dts": 1062000, "pts_s": 11.8, "size": 22823, "keyframe": true}
+{"event": "frame", "t": 11.9323, "pts": 1062000, "pts_s": 11.8}
+{"event": "packet", "t": 12.0306, "pts": 1071000, "dts": 1071000, "pts_s": 11.9, "size": 10992, "keyframe": false}
+{"event": "frame", "t": 12.0315, "pts": 1071000, "pts_s": 11.9}
+{"event": "packet", "t": 12.1311, "pts": 1080000, "dts": 1080000, "pts_s": 12.0, "size": 10252, "keyframe": false}
+{"event": "frame", "t": 12.132, "pts": 1080000, "pts_s": 12.0}
+{"event": "packet", "t": 12.2306, "pts": 1089000, "dts": 1089000, "pts_s": 12.1, "size": 10677, "keyframe": false}
+{"event": "frame", "t": 12.2315, "pts": 1089000, "pts_s": 12.1}
+{"event": "packet", "t": 12.3309, "pts": 1098000, "dts": 1098000, "pts_s": 12.2, "size": 11483, "keyframe": false}
+{"event": "frame", "t": 12.3318, "pts": 1098000, "pts_s": 12.2}
+{"event": "packet", "t": 12.431, "pts": 1107000, "dts": 1107000, "pts_s": 12.3, "size": 11234, "keyframe": false}
+{"event": "frame", "t": 12.4317, "pts": 1107000, "pts_s": 12.3}
+{"event": "packet", "t": 12.5301, "pts": 1116000, "dts": 1116000, "pts_s": 12.4, "size": 11521, "keyframe": false}
+{"event": "frame", "t": 12.5308, "pts": 1116000, "pts_s": 12.4}
+{"event": "packet", "t": 12.63, "pts": 1125000, "dts": 1125000, "pts_s": 12.5, "size": 11307, "keyframe": false}
+{"event": "frame", "t": 12.6308, "pts": 1125000, "pts_s": 12.5}
+{"event": "packet", "t": 12.7314, "pts": 1134000, "dts": 1134000, "pts_s": 12.6, "size": 10234, "keyframe": false}
+{"event": "frame", "t": 12.7321, "pts": 1134000, "pts_s": 12.6}
+{"event": "packet", "t": 12.8304, "pts": 1143000, "dts": 1143000, "pts_s": 12.7, "size": 11529, "keyframe": false}
+{"event": "frame", "t": 12.8312, "pts": 1143000, "pts_s": 12.7}
+{"event": "packet", "t": 12.9304, "pts": 1152000, "dts": 1152000, "pts_s": 12.8, "size": 24125, "keyframe": true}
+{"event": "frame", "t": 12.9314, "pts": 1152000, "pts_s": 12.8}
+{"event": "packet", "t": 13.0305, "pts": 1161000, "dts": 1161000, "pts_s": 12.9, "size": 10255, "keyframe": false}
+{"event": "frame", "t": 13.0314, "pts": 1161000, "pts_s": 12.9}
+{"event": "packet", "t": 13.1305, "pts": 1170000, "dts": 1170000, "pts_s": 13.0, "size": 10337, "keyframe": false}
+{"event": "frame", "t": 13.1312, "pts": 1170000, "pts_s": 13.0}
+{"event": "packet", "t": 13.2307, "pts": 1179000, "dts": 1179000, "pts_s": 13.1, "size": 10428, "keyframe": false}
+{"event": "frame", "t": 13.2316, "pts": 1179000, "pts_s": 13.1}
+{"event": "packet", "t": 13.3305, "pts": 1188000, "dts": 1188000, "pts_s": 13.2, "size": 11185, "keyframe": false}
+{"event": "frame", "t": 13.3313, "pts": 1188000, "pts_s": 13.2}
+{"event": "packet", "t": 13.4303, "pts": 1197000, "dts": 1197000, "pts_s": 13.3, "size": 11627, "keyframe": false}
+{"event": "frame", "t": 13.431, "pts": 1197000, "pts_s": 13.3}
+{"event": "packet", "t": 13.5303, "pts": 1206000, "dts": 1206000, "pts_s": 13.4, "size": 11297, "keyframe": false}
+{"event": "frame", "t": 13.5311, "pts": 1206000, "pts_s": 13.4}
+{"event": "packet", "t": 13.6303, "pts": 1215000, "dts": 1215000, "pts_s": 13.5, "size": 11487, "keyframe": false}
+{"event": "frame", "t": 13.631, "pts": 1215000, "pts_s": 13.5}
+{"event": "packet", "t": 13.7307, "pts": 1224000, "dts": 1224000, "pts_s": 13.6, "size": 12002, "keyframe": false}
+{"event": "frame", "t": 13.7313, "pts": 1224000, "pts_s": 13.6}
+{"event": "packet", "t": 13.83, "pts": 1233000, "dts": 1233000, "pts_s": 13.7, "size": 11563, "keyframe": false}
+{"event": "frame", "t": 13.8306, "pts": 1233000, "pts_s": 13.7}
+{"event": "packet", "t": 13.9298, "pts": 1242000, "dts": 1242000, "pts_s": 13.8, "size": 22030, "keyframe": true}
+{"event": "frame", "t": 13.9304, "pts": 1242000, "pts_s": 13.8}
+{"event": "packet", "t": 14.0302, "pts": 1251000, "dts": 1251000, "pts_s": 13.9, "size": 11133, "keyframe": false}
+{"event": "frame", "t": 14.0309, "pts": 1251000, "pts_s": 13.9}
+{"event": "packet", "t": 14.1304, "pts": 1260000, "dts": 1260000, "pts_s": 14.0, "size": 11243, "keyframe": false}
+{"event": "frame", "t": 14.131, "pts": 1260000, "pts_s": 14.0}
+{"event": "packet", "t": 14.2306, "pts": 1269000, "dts": 1269000, "pts_s": 14.1, "size": 10442, "keyframe": false}
+{"event": "frame", "t": 14.2315, "pts": 1269000, "pts_s": 14.1}
+{"event": "packet", "t": 14.3307, "pts": 1278000, "dts": 1278000, "pts_s": 14.2, "size": 10984, "keyframe": false}
+{"event": "frame", "t": 14.3315, "pts": 1278000, "pts_s": 14.2}
+{"event": "packet", "t": 14.4306, "pts": 1287000, "dts": 1287000, "pts_s": 14.3, "size": 10339, "keyframe": false}
+{"event": "frame", "t": 14.4315, "pts": 1287000, "pts_s": 14.3}
+{"event": "packet", "t": 14.5306, "pts": 1296000, "dts": 1296000, "pts_s": 14.4, "size": 10426, "keyframe": false}
+{"event": "frame", "t": 14.5316, "pts": 1296000, "pts_s": 14.4}
+{"event": "packet", "t": 14.6311, "pts": 1305000, "dts": 1305000, "pts_s": 14.5, "size": 10820, "keyframe": false}
+{"event": "frame", "t": 14.632, "pts": 1305000, "pts_s": 14.5}
+{"event": "packet", "t": 14.7311, "pts": 1314000, "dts": 1314000, "pts_s": 14.6, "size": 10602, "keyframe": false}
+{"event": "frame", "t": 14.732, "pts": 1314000, "pts_s": 14.6}
+{"event": "packet", "t": 14.8307, "pts": 1323000, "dts": 1323000, "pts_s": 14.7, "size": 10844, "keyframe": false}
+{"event": "frame", "t": 14.8316, "pts": 1323000, "pts_s": 14.7}
+{"event": "packet", "t": 19.8436, "pts": 1332000, "dts": 1332000, "pts_s": 14.8, "size": 23443, "keyframe": true}
+{"event": "frame", "t": 19.8447, "pts": 1332000, "pts_s": 14.8}
+{"event": "error", "t": 24.8564, "type": "ExitError"}
+{"event": "end", "t": 24.8565, "packets": 149, "frames": 141}
