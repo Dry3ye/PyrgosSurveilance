@@ -13,6 +13,7 @@ service always target the same file.
 | `3f9c2a7b1d4e` | `zones` and `incidents` if missing. `zones.reference_width` and `zones.reference_height` (nullable). |
 | `5b1e7c9d2a80` | Phase 2B. `incidents.last_observed_at`, `incidents.interrupted_at`, `incidents.interruption_reason` (nullable). `zones.calibration_version` (nullable). |
 | `6a2d8e4f1c35` | Phase 3A. Incident source, detection type, severity, contractor, routing status and detail, continuation link, evidence reference. `zones.incident_severity`. Tables `contractors`, `contractor_routes`, `notification_jobs`. Existing incidents are marked `legacy` and are never alerted. See `docs/NOTIFICATIONS.md` §8. |
+| `7d4a9e2b6c10` | Phase 3B. `notification_jobs.delivered_at` and `bounced_at` (provider events), table `worker_heartbeats`. Additive; skips existing columns and tables. See `docs/DELIVERY.md`. |
 
 Phase 2B migration (`5b1e7c9d2a80`) is additive. Existing incidents get NULL
 interruption fields, which means "never interrupted". Existing zones get a NULL
