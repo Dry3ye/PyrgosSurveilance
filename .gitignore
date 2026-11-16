@@ -15,3 +15,6 @@ data/
 .coverage
 htmlcov/
 *.cover
+
+# Contractor report artifacts (default REPORT_DIR); restricted, never committed
+/reports/

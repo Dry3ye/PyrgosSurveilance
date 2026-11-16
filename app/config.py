@@ -77,6 +77,13 @@ class Settings(BaseSettings):
     notification_poll_seconds: float = Field(default=5.0, gt=0)
     # Local time for messages and report periods (Phase 3C).
     reporting_timezone: str = "Africa/Johannesburg"
+    # Contractor reports (Phase 3C).  An empty rollout date means no reports at all.
+    report_rollout_date: str = ""  # ISO date, local; periods starting before it are skipped
+    report_delivery_hour: int = Field(default=8, ge=0, le=23)
+    report_dir: str = "./reports"  # restricted storage; not served over HTTP
+    report_max_batch: int = Field(default=10, ge=1)
+    # How often the worker checks for due reports.  Each check is cheap when nothing is due.
+    report_catchup_interval_seconds: float = Field(default=300.0, gt=0)
 
     # Pose estimation settings (C03 Pose estimation: skeleton, head movement, gestures, falls)
     pose_enabled: bool = True

@@ -412,3 +412,70 @@ class WorkerHeartbeat(DbBase):
     pid: Mapped[int] = mapped_column(Integer, nullable=False)
     last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class ReportRun(DbBase):
+    """One generated contractor report.  Unique per (contractor, type, period, revision).
+
+    A correction is a new revision.  The earlier row and its artifact are kept.
+    """
+
+    __tablename__ = "report_runs"
+    __table_args__ = (
+        UniqueConstraint(
+            "contractor_id", "report_type", "period_start", "revision", name="uq_report_runs_key"
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    contractor_id: Mapped[str] = mapped_column(
+        String(64), ForeignKey("contractors.id"), nullable=False
+    )
+    report_type: Mapped[str] = mapped_column(String(16), nullable=False)
+    period_label: Mapped[str] = mapped_column(String(16), nullable=False)
+    period_start: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    period_end: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    revision: Mapped[int] = mapped_column(Integer, nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False)
+    incident_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    artifact_path: Mapped[str] = mapped_column(String(500), nullable=False)
+    artifact_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    generated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    snapshot_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class ReportDelivery(DbBase):
+    """Email delivery of one report run.  One row per run, created with the run.
+
+    Same state machine as incident alerts: queued, in_progress, retry_wait, accepted,
+    failed.  Acceptance is not inbox delivery; delivered_at and bounced_at come only from
+    provider events.
+    """
+
+    __tablename__ = "report_deliveries"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    report_run_id: Mapped[str] = mapped_column(
+        String(64), ForeignKey("report_runs.id"), nullable=False, unique=True
+    )
+    contractor_id: Mapped[str] = mapped_column(
+        String(64), ForeignKey("contractors.id"), nullable=False
+    )
+    status: Mapped[str] = mapped_column(String(24), nullable=False)
+    attempt_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    next_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    claim_token: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    claim_expires_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    provider_message_id: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    last_error_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    delivered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    bounced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
