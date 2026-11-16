@@ -298,11 +298,10 @@ def _hold_reason(source: str, contractor: Contractor) -> str | None:
 def find_continuation(session: Session, incident: Incident) -> Incident | None:
     """An open, interrupted incident for the same camera and zone.
 
-    A confirmed visit interrupted by an outage is still open.  When the feed returns, the
-    tracker starts a new session and may confirm the same person again.  That is the
-    same visit, so it must not alert again.  Only a visit that already alerted counts:
-    a visit that was never routed (for example, missing severity) has not alerted, so
-    its reconfirmation is routed normally.  See docs/NOTIFICATIONS.md for the limit.
+    Not used for routing.  An outage-interrupted visit cannot be told apart from a
+    different person entering the zone during the outage, so a reconfirmation after an
+    outage always becomes a new incident with its own job (see docs/NOTIFICATIONS.md).
+    Kept for reporting and recovery queries about interrupted visits.
     """
     return session.scalars(
         select(Incident)
@@ -348,13 +347,6 @@ def route_confirmed_incident(
     if zone is None:  # cannot happen for a recorded incident; fail closed
         incident.routing_status = ROUTING_UNROUTED
         incident.routing_detail = DETAIL_NO_ROUTE
-        return None
-
-    continuation = find_continuation(session, incident)
-    if continuation is not None:
-        incident.routing_status = ROUTING_CONTINUATION
-        incident.routing_detail = None
-        incident.continues_incident_id = continuation.id
         return None
 
     if zone.incident_severity not in SEVERITIES:
