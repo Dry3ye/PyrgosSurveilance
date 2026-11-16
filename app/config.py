@@ -65,6 +65,18 @@ class Settings(BaseSettings):
     # RTSP-origin alerts stay held until the RTSP health and dwell checks are verified
     # on real hardware (docs/NOTIFICATIONS.md).
     notifications_rtsp_enabled: bool = False
+    # Delivery worker (Phase 3B).  The lease must outlast the send timeout.
+    # "none" disables sending entirely.  "fake" is for tests and the local demonstration.
+    # A real provider is added behind app/notifications/provider.py at deployment.
+    email_provider: str = "none"
+    notification_lease_seconds: float = Field(default=120.0, gt=0)
+    notification_send_timeout_seconds: float = Field(default=20.0, gt=0)
+    notification_max_attempts: int = Field(default=6, ge=1)
+    notification_backoff_base_seconds: float = Field(default=30.0, gt=0)
+    notification_backoff_cap_seconds: float = Field(default=3600.0, gt=0)
+    notification_poll_seconds: float = Field(default=5.0, gt=0)
+    # Local time for messages and report periods (Phase 3C).
+    reporting_timezone: str = "Africa/Johannesburg"
 
     # Pose estimation settings (C03 Pose estimation: skeleton, head movement, gestures, falls)
     pose_enabled: bool = True
@@ -120,6 +132,10 @@ class Settings(BaseSettings):
         if self.zone_confirmation_seconds < 0:
             raise ValueError(  # noqa: TRY003 — validation message for configuration error
                 "ZONE_CONFIRMATION_SECONDS must not be negative"
+            )
+        if self.notification_lease_seconds <= self.notification_send_timeout_seconds * 2:
+            raise ValueError(  # noqa: TRY003 — validation message for configuration error
+                "NOTIFICATION_LEASE_SECONDS must be more than twice NOTIFICATION_SEND_TIMEOUT_SECONDS"
             )
         if self.observation_max_gap_seconds <= 0:
             raise ValueError(  # noqa: TRY003 — validation message for configuration error
