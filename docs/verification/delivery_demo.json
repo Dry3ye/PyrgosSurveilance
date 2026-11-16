@@ -1,0 +1,121 @@
+{
+  "steps": [
+    "1 normal alerts: drained 2",
+    "2 drop after accept: provider send calls=3, accepted messages=3",
+    "3 outage and reconfirmation: second visit alerted as a new incident",
+    "4 permanent failure: terminal, incident kept",
+    "5 crash and restart: accepted messages=6, sends for this job=1"
+  ],
+  "incidents_recorded": 7,
+  "jobs": [
+    {
+      "incident": "inc_2547e8caa82442f69429f016349ceccc",
+      "severity": "minor",
+      "routing": "assigned",
+      "job_status": "accepted",
+      "attempts": 1,
+      "error_code": null,
+      "provider_message_id": "fake-2"
+    },
+    {
+      "incident": "inc_ca8b949dfd7e44e0a8ed5ed97fffdd78",
+      "severity": "major",
+      "routing": "assigned",
+      "job_status": "accepted",
+      "attempts": 1,
+      "error_code": null,
+      "provider_message_id": "fake-1"
+    },
+    {
+      "incident": "inc_9cf9d8f9ff0745bba9c6963faa737000",
+      "severity": "major",
+      "routing": "assigned",
+      "job_status": "accepted",
+      "attempts": 2,
+      "error_code": null,
+      "provider_message_id": "fake-3"
+    },
+    {
+      "incident": "inc_e76f7fde574642cf924a0dc061a0f8f8",
+      "severity": "major",
+      "routing": "assigned",
+      "job_status": "accepted",
+      "attempts": 1,
+      "error_code": null,
+      "provider_message_id": "fake-4"
+    },
+    {
+      "incident": "inc_6a6a3eec467742abb6baff30f9ccfaa1",
+      "severity": "major",
+      "routing": "assigned",
+      "job_status": "accepted",
+      "attempts": 1,
+      "error_code": null,
+      "provider_message_id": "fake-5"
+    },
+    {
+      "incident": "inc_4be46e80426f498f96b2083228075384",
+      "severity": "major",
+      "routing": "assigned",
+      "job_status": "failed",
+      "attempts": 1,
+      "error_code": "provider_rejected",
+      "provider_message_id": null
+    },
+    {
+      "incident": "inc_ad72c05c9c904d8b972ba17e2569d5d1",
+      "severity": "major",
+      "routing": "assigned",
+      "job_status": "accepted",
+      "attempts": 2,
+      "error_code": null,
+      "provider_message_id": "fake-6"
+    }
+  ],
+  "accepted_messages": 6,
+  "send_calls": 7,
+  "status": {
+    "queue_depth": 0,
+    "queued": 0,
+    "in_progress": 0,
+    "retry_wait": 0,
+    "accepted": 6,
+    "held": 0,
+    "terminal_failures": 1,
+    "oldest_pending_age_seconds": null,
+    "unresolved_routing": 0,
+    "worker_last_seen_age_seconds": null
+  },
+  "messages": [
+    {
+      "to": "op***@test-contractor.invalid",
+      "subject": "[MAJOR] Incident inc_ca8b949dfd7e44e0a8ed5ed97fffdd78 at Local Site, Zone zone-major",
+      "body": "Severity: MAJOR\nIncident reference: inc_ca8b949dfd7e44e0a8ed5ed97fffdd78\nSite: Local Site\nCamera: Gate camera\nZone: Zone zone-major\nConfirmed (local time): 2026-11-16 10:25:05 SAST\nOutcome at send time: Active at time of alert\n\nThis is an automatic alert from Pyrgos. No reply is expected."
+    },
+    {
+      "to": "op***@test-contractor.invalid",
+      "subject": "[MINOR] Incident inc_2547e8caa82442f69429f016349ceccc at Local Site, Zone zone-minor",
+      "body": "Severity: MINOR\nIncident reference: inc_2547e8caa82442f69429f016349ceccc\nSite: Local Site\nCamera: Gate camera\nZone: Zone zone-minor\nConfirmed (local time): 2026-11-16 10:25:05 SAST\nOutcome at send time: Active at time of alert\n\nThis is an automatic alert from Pyrgos. No reply is expected."
+    },
+    {
+      "to": "op***@test-contractor.invalid",
+      "subject": "[MAJOR] Incident inc_9cf9d8f9ff0745bba9c6963faa737000 at Local Site, Zone zone-major",
+      "body": "Severity: MAJOR\nIncident reference: inc_9cf9d8f9ff0745bba9c6963faa737000\nSite: Local Site\nCamera: Gate camera\nZone: Zone zone-major\nConfirmed (local time): 2026-11-16 10:25:05 SAST\nOutcome at send time: Active at time of alert\n\nThis is an automatic alert from Pyrgos. No reply is expected."
+    },
+    {
+      "to": "op***@test-contractor.invalid",
+      "subject": "[MAJOR] Incident inc_e76f7fde574642cf924a0dc061a0f8f8 at Local Site, Zone zone-major",
+      "body": "Severity: MAJOR\nIncident reference: inc_e76f7fde574642cf924a0dc061a0f8f8\nSite: Local Site\nCamera: Gate camera\nZone: Zone zone-major\nConfirmed (local time): 2026-11-16 10:25:05 SAST\nOutcome at send time: Observation interrupted at 2026-11-16 10:25:05 SAST (observation_unavailable)\n\nThis is an automatic alert from Pyrgos. No reply is expected."
+    },
+    {
+      "to": "op***@test-contractor.invalid",
+      "subject": "[MAJOR] Incident inc_6a6a3eec467742abb6baff30f9ccfaa1 at Local Site, Zone zone-major",
+      "body": "Severity: MAJOR\nIncident reference: inc_6a6a3eec467742abb6baff30f9ccfaa1\nSite: Local Site\nCamera: Gate camera\nZone: Zone zone-major\nConfirmed (local time): 2026-11-16 10:25:05 SAST\nOutcome at send time: Active at time of alert\n\nThis is an automatic alert from Pyrgos. No reply is expected."
+    },
+    {
+      "to": "op***@test-contractor.invalid",
+      "subject": "[MAJOR] Incident inc_ad72c05c9c904d8b972ba17e2569d5d1 at Local Site, Zone zone-major",
+      "body": "Severity: MAJOR\nIncident reference: inc_ad72c05c9c904d8b972ba17e2569d5d1\nSite: Local Site\nCamera: Gate camera\nZone: Zone zone-major\nConfirmed (local time): 2026-11-16 10:25:05 SAST\nOutcome at send time: Active at time of alert\n\nThis is an automatic alert from Pyrgos. No reply is expected."
+    }
+  ]
+}

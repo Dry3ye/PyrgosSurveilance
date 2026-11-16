@@ -21,7 +21,7 @@ from sqlalchemy import create_engine
 
 REPO = Path(__file__).resolve().parents[2]
 INITIAL = "260e28fe4244"
-HEAD = "6a2d8e4f1c35"
+HEAD = "7d4a9e2b6c10"
 PHASE_2B_HEAD = "5b1e7c9d2a80"
 
 PRE_2A_DDL = """
