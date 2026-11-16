@@ -22,6 +22,7 @@ from sqlalchemy import (
     Integer,
     String,
     Text,
+    UniqueConstraint,
     func,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
@@ -203,6 +204,9 @@ class Zone(DbBase):
     # Camera calibration version this zone was last validated under (None = never).
     calibration_version: Mapped[str | None] = mapped_column(String(64), nullable=True)
     severity: Mapped[str] = mapped_column(String(16), default="high", nullable=False)
+    # Incident severity class (minor/major) snapshotted onto incidents at confirmation.
+    # NULL means not configured; such zones never raise an alert (see docs/NOTIFICATIONS.md).
+    incident_severity: Mapped[str | None] = mapped_column(String(16), nullable=True)
     confirmation_duration_seconds: Mapped[float] = mapped_column(default=2.0, nullable=False)
     active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
@@ -284,6 +288,18 @@ class Incident(DbBase):
     # Most recent observation interruption.  Distinct from a confirmed exit.
     interrupted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     interruption_reason: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # Phase 3 routing.  NULL on rows created before Phase 3 (legacy: never alerted).
+    source: Mapped[str | None] = mapped_column(String(16), nullable=True)  # live_rtsp, ...
+    detection_type: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    severity: Mapped[str | None] = mapped_column(String(16), nullable=True)  # minor | major
+    # Contractor frozen at confirmation.  Later reassignment never moves this row.
+    contractor_id: Mapped[str | None] = mapped_column(
+        String(64), ForeignKey("contractors.id"), nullable=True
+    )
+    routing_status: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    routing_detail: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    continues_incident_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    evidence_ref: Mapped[str | None] = mapped_column(String(200), nullable=True)
 
     camera: Mapped["Camera"] = relationship(back_populates="incidents")
     zone: Mapped["Zone"] = relationship(back_populates="incidents")
@@ -311,3 +327,74 @@ class Incident(DbBase):
                 self.last_observed_at.isoformat() if self.last_observed_at else None
             ),
         }
+
+
+class Contractor(DbBase):
+    """A contractor who receives notifications for the sites and zones routed to them."""
+
+    __tablename__ = "contractors"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    email: Mapped[str | None] = mapped_column(String(320), nullable=True)
+    status: Mapped[str] = mapped_column(String(16), default="active", nullable=False)
+    email_changed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+
+class ContractorRoute(DbBase):
+    """Maps one scope (zone, camera, or site) to one contractor.
+
+    Precedence at routing time: zone, then camera, then site.  Two contractors on the
+    same scope key are ambiguous and rejected when the configuration is loaded.
+    """
+
+    __tablename__ = "contractor_routes"
+    __table_args__ = (UniqueConstraint("scope", "scope_id", "contractor_id"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    contractor_id: Mapped[str] = mapped_column(
+        String(64), ForeignKey("contractors.id"), nullable=False
+    )
+    scope: Mapped[str] = mapped_column(String(16), nullable=False)  # zone | camera | site
+    scope_id: Mapped[str] = mapped_column(String(64), nullable=False)  # business key
+
+
+class NotificationJob(DbBase):
+    """One outbound notification.  Written in the same transaction as its incident.
+
+    ``kind`` and ``incident_id`` are unique together, so an event cannot queue twice.
+    Status values: held, queued, in_progress, accepted, retry_wait, failed.
+    The delivery worker (Phase 3B) owns the claim and attempt columns.
+    """
+
+    __tablename__ = "notification_jobs"
+    __table_args__ = (UniqueConstraint("incident_id", "kind"),)
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    incident_id: Mapped[str] = mapped_column(String(64), ForeignKey("incidents.id"), nullable=False)
+    kind: Mapped[str] = mapped_column(String(32), nullable=False)  # initial
+    contractor_id: Mapped[str] = mapped_column(
+        String(64), ForeignKey("contractors.id"), nullable=False
+    )
+    status: Mapped[str] = mapped_column(String(24), nullable=False)
+    hold_reason: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    attempt_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    next_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    claim_token: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    claim_expires_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    provider_message_id: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    last_error_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

@@ -56,6 +56,16 @@ class Settings(BaseSettings):
     zone_refresh_seconds: float = Field(default=2.0, gt=0)
     ingest_shutdown_seconds: float = Field(default=10.0, gt=0)
 
+    # Incident routing and contractor notifications (Phase 3).  Empty path means no
+    # routes, so every new live incident is recorded as unrouted.
+    contractor_config_path: str = ""  # TOML file: contractors, routes, zone severities
+    # Master switch.  While False, initial alerts are created but held, so nothing is
+    # sent until contractor routes and recipients are configured and checked.
+    notifications_send_enabled: bool = False
+    # RTSP-origin alerts stay held until the RTSP health and dwell checks are verified
+    # on real hardware (docs/NOTIFICATIONS.md).
+    notifications_rtsp_enabled: bool = False
+
     # Pose estimation settings (C03 Pose estimation: skeleton, head movement, gestures, falls)
     pose_enabled: bool = True
     pose_model_complexity: int = 1  # 0=lite, 1=full, 2=heavy

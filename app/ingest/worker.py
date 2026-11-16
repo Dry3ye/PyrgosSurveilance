@@ -48,6 +48,7 @@ from app.models.detector import BaseDetector, Detection
 from app.models.track import Track
 from app.services.camera_config import ResolvedSource
 from app.services.frame_processing import ZoneSession, apply_zone_changes
+from app.services.routing import SOURCE_LIVE_RTSP
 from app.services.rules import ZoneRuleEvaluator
 from app.services.tracking import CameraTracker
 from app.services.zones import list_zones
@@ -151,6 +152,9 @@ class CameraWorker:
         self._zones: list[Zone] = []
         self._zones_loaded_at: float | None = None
         self._last_processed_mono: float | None = None
+        # Last result applied in the *current* feed session.  Health is online only when
+        # this is recent, so a result from before a reconnect never counts.
+        self._session_processed_mono: float | None = None
         self._last_processed_utc: datetime | None = None
         self._last_issues: list[dict[str, Any]] = []
 
@@ -296,6 +300,7 @@ class CameraWorker:
         with self._lock:
             self._phase = "streaming"
             self._connection_started = self._clock.monotonic()
+            self._session_processed_mono = None
             self._last_frame_mono = None
             self._last_frame_utc = None
 
@@ -331,6 +336,7 @@ class CameraWorker:
             self._phase = "backoff"
             self._set_reason(reason)
             self._epoch += 1
+            self._session_processed_mono = None
             self._end_session(f"feed_{reason}", now)
             self._discard_pending_frame()
 
@@ -390,6 +396,11 @@ class CameraWorker:
                 self.frames_discarded += 1
                 return False
             now = self._clock.monotonic()
+            # Inference can take longer than the frame stays fresh.  A result for a frame
+            # that aged during inference must not update dwell, clearance, or incidents.
+            if now - frame.receive_mono > self._settings.stale_frame_seconds:
+                self.frames_dropped += 1
+                return False
             new_session, gap_changes = self._zone_session.observe(frame.receive_mono)
             if new_session or self._tracker is None:
                 self._tracker = self._new_tracker()
@@ -407,6 +418,7 @@ class CameraWorker:
             self._last_issues = issues
             self._persist(gap_changes + changes)
             self._last_processed_mono = now
+            self._session_processed_mono = now
             self._last_processed_utc = self._clock.utcnow()
             self.frames_processed += 1
             self._latency_ms.append((now - frame.receive_mono) * 1000.0)
@@ -431,6 +443,7 @@ class CameraWorker:
             if now - last <= self._settings.max_gap_seconds:
                 return
             self._epoch += 1
+            self._session_processed_mono = None
             # Distinguish a silent camera from a processing stall in the persisted reason.
             silent = self._last_frame_mono is None or (
                 now - self._last_frame_mono > self._settings.stale_frame_seconds
@@ -477,7 +490,7 @@ class CameraWorker:
     def _persist(self, changes: list[dict[str, Any]]) -> None:
         if changes:
             with self._scope() as session:
-                apply_zone_changes(session, self.camera_id, changes)
+                apply_zone_changes(session, self.camera_id, changes, source=SOURCE_LIVE_RTSP)
 
     def _set_phase(self, phase: str) -> None:
         with self._lock:
@@ -562,9 +575,11 @@ class CameraWorker:
             return STATE_OFFLINE
         if frame_age > self._settings.stale_frame_seconds:
             return STATE_STALE
-        since = self._last_processed_mono
+        since = self._session_processed_mono
         if since is None:
-            since = self._connection_started or self._last_frame_mono
+            # Frames arrive but this session has no result yet.  It is not online.
+            # Before any result it is connecting; after one, the session was lost.
+            return STATE_STALE if self._last_processed_mono is not None else STATE_CONNECTING
         if now - since > self._settings.max_gap_seconds:
             return STATE_STALE
         return STATE_ONLINE

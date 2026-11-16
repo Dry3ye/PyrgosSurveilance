@@ -28,6 +28,7 @@ from app.repositories.memory import (
 )
 from app.services.camera_config import load_camera_config, sync_cameras
 from app.services.database import ensure_default_camera
+from app.services.routing import load_contractor_config, sync_contractors
 from app.services.zones import reconcile_persisted_incidents
 
 logger = get_logger("pyrgos")
@@ -46,6 +47,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     init_db()
     with get_session() as session:
         ensure_default_camera(session)
+    _sync_routing()
+    with get_session() as session:
         # No worker runs yet, so any incident still open belongs to a session that
         # ended with the previous process.  Close it as observation_unavailable.
         orphaned = reconcile_persisted_incidents(session)
@@ -65,6 +68,24 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             report = supervisor.stop(settings.ingest_shutdown_seconds)
             logger.info("ingest_shutdown", extra=report)
         logger.info("service_stopping", extra={"service": settings.app_name})
+
+
+def _sync_routing() -> None:
+    """Write the camera and contractor files to the database before routes are read.
+
+    Cameras are synced first, so contractor routes can refer to them.  Both syncs are
+    idempotent.  Nothing is sent here.
+    """
+    if settings.camera_config_path:
+        cameras = load_camera_config(Path(settings.camera_config_path))
+        with get_session() as session:
+            sync_cameras(session, cameras)
+    if settings.contractor_config_path:
+        contractors = load_contractor_config(Path(settings.contractor_config_path))
+        with get_session() as session:
+            report = sync_contractors(session, contractors)
+        if report.pending_zones:
+            logger.warning("routing_zones_pending", extra={"count": len(report.pending_zones)})
 
 
 def _start_ingest() -> IngestSupervisor | None:

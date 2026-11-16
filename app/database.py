@@ -64,8 +64,19 @@ def get_session() -> Generator[Session, None, None]:
         session.close()
 
 
-REQUIRED_ZONE_COLUMNS = ("reference_width", "reference_height", "calibration_version")
-REQUIRED_INCIDENT_COLUMNS = ("last_observed_at", "interrupted_at", "interruption_reason")
+REQUIRED_ZONE_COLUMNS = (
+    "reference_width",
+    "reference_height",
+    "calibration_version",
+    "incident_severity",
+)
+REQUIRED_INCIDENT_COLUMNS = (
+    "last_observed_at",
+    "interrupted_at",
+    "interruption_reason",
+    "routing_status",
+    "contractor_id",
+)
 
 
 def init_db() -> None:

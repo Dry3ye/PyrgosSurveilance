@@ -46,6 +46,7 @@ from app.services.database import (
     get_active_session_for_camera,
 )
 from app.services.frame_processing import apply_zone_changes, get_zone_session
+from app.services.routing import SOURCE_LIVE_WEBCAM
 from app.services.tracking import tracking_service
 from app.services.zones import list_zones
 
@@ -185,7 +186,7 @@ def detect_and_track(
             height,
             require_reference=False,
         )
-        incidents = apply_zone_changes(db_session, camera_id, changes)
+        incidents = apply_zone_changes(db_session, camera_id, changes, source=SOURCE_LIVE_WEBCAM)
 
     # Build pose payload keyed by track_id.
     pose_payload: dict[str, dict[str, Any]] = {}

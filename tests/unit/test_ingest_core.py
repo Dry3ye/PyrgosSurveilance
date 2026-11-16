@@ -400,20 +400,44 @@ def test_watchdog_reason_is_observation_stale_when_frames_are_not_processed(
     assert incident.interruption_reason == "observation_stale"
 
 
-def test_slow_first_result_does_not_end_its_own_session(db_camera: None) -> None:
-    """Regression: a first result that waited out a slow model load is not stale on arrival."""
+def test_result_for_frame_aged_during_inference_is_dropped(db_camera: None) -> None:
+    """A result for a frame that aged past the freshness limit must not touch incidents.
+
+    The model is pre-warmed at startup, so a result this late means inference stalled.
+    Dropping it is safer than counting an observation the camera made seconds ago.
+    """
     _zone()
     clock = ManualClock()
     detector = ScriptedDetector()
     worker = _worker(clock, detector)
     detector.script.append([INSIDE])
     frame = worker.on_frame(np.zeros((360, 640, 3), dtype=np.uint8))
-    clock.advance(3.0)  # model load: the frame is 3 s old when its result is applied
-    worker.process_frame(frame, detector.detect(frame.image))
-    worker.watchdog()
-    assert worker.snapshot()["session_number"] == 0
-    (incident,) = _incidents()
-    assert incident.interruption_reason is None
+    clock.advance(3.0)  # inference took 3 s; the frame is stale when its result arrives
+    assert worker.process_frame(frame, detector.detect(frame.image)) is False
+    snap = worker.snapshot()
+    assert snap["frames_processed"] == 0
+    assert snap["frames_dropped"] == 1
+    assert snap["session_number"] == 0
+    assert _incidents() == []
+
+
+def test_reconnect_is_not_online_until_the_new_session_has_a_result(db_camera: None) -> None:
+    """Regression: a result from before a short outage must not make the new session online."""
+    _zone()
+    clock = ManualClock()
+    detector = ScriptedDetector()
+    worker = _worker(clock, detector)
+    _run(worker, detector, clock, [OUTSIDE], 0.5)
+    assert worker.snapshot()["state"] == STATE_ONLINE
+
+    worker.on_feed_lost("read_failed")
+    clock.advance(0.2)  # shorter than the observation gap, so the old result is still "recent"
+    worker.connection_opened()
+    worker.on_frame(np.zeros((360, 640, 3), dtype=np.uint8))  # frames arrive, no result yet
+    assert worker.snapshot()["state"] != STATE_ONLINE
+
+    _frame(worker, detector, clock, [OUTSIDE])  # the new session's first result
+    assert worker.snapshot()["state"] == STATE_ONLINE
 
 
 class _RepeatingReader:
