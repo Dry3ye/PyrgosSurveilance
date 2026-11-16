@@ -376,7 +376,7 @@ def test_disabled_contractor_still_keeps_their_past_assignment(sending: None) ->
 # ----------------------------------------------------------------------
 # Interruptions and continuation
 # ----------------------------------------------------------------------
-def test_reconfirmation_after_an_outage_is_the_same_visit(sending: None) -> None:
+def test_reconfirmation_after_an_outage_is_a_new_incident_with_its_own_job(sending: None) -> None:
     _scene()
     _sync(_contractors())
     _apply([_change("pending_confirmation"), _change("active")])
@@ -389,9 +389,11 @@ def test_reconfirmation_after_an_outage_is_the_same_visit(sending: None) -> None
     # Feed returns; the new session confirms the same person under a new track id.
     _apply([_change("pending_confirmation", track="t2"), _change("active", track="t2")])
     second = next(i for i in _incidents() if i.track_id == "t2")
-    assert second.routing_status == "continuation"
-    assert second.continues_incident_id == interrupted.id
-    assert len(_jobs()) == 1
+    # Gap (b): a different person may have entered during the outage, so the
+    # reconfirmation is never treated as a continuation.  It alerts on its own.
+    assert second.routing_status == "assigned"
+    assert second.continues_incident_id is None
+    assert len(_jobs()) == 2
 
 
 def test_recovery_ignores_legacy_rows_and_old_unrouted_incidents(sending: None) -> None:
@@ -557,7 +559,7 @@ def test_interruption_helper_still_records_interval() -> None:
 
 
 def test_unrouted_visit_is_routed_when_it_reconfirms_after_an_outage(sending: None) -> None:
-    """A visit that never alerted (missing severity) must not hide behind a continuation."""
+    """A visit that never alerted (missing severity) is routed normally on reconfirmation."""
     _scene(severity=None)
     _sync(_contractors())
     _apply([_change("pending_confirmation"), _change("active")])

@@ -86,21 +86,23 @@ Turning a gate on releases held jobs for the delivery worker (3B). Nothing is se
 **RTSP alerts stay held.** The RTSP checks in section 7 are not all passed. Do not
 enable `NOTIFICATIONS_RTSP_ENABLED` until check 3 is closed.
 
-## 5. Outages and continuation
+## 5. Outages and reconfirmation
 
-An outage during a confirmed visit interrupts the incident. It does not exit it. When
-the feed returns, the new tracking session may confirm the same person under a new
-track ID. The routing code recognises this: an open, interrupted, *alerted* incident
-for the same camera and zone makes the new incident a `continuation`. That creates no
-second alert, and the new row links to the earlier one with `continues_incident_id`.
+An outage during a confirmed visit interrupts the incident. It does not exit it. The
+interrupted row stays open with `interruption_reason` set, and that is recorded
+separately from an exit.
 
-Only alerted visits count. A visit that was never routed did not alert, so its
-reconfirmation is routed normally.
+When the feed returns, the new tracking session may confirm a person again under a new
+track ID. The routing code **never** treats that reconfirmation as a continuation. It is
+a new incident, routed on its own, with its own `initial` job. A different person may
+have entered the zone during the outage, and a continuation rule could hide that person's
+alert. Gap (b) of the RTSP checks was resolved this way.
 
-Limit: if the person left during the outage, the earlier interrupted incident stays
-open. A genuinely new person who enters the same zone before that row is closed is
-treated as the same visit and not alerted. Phase 3 accepts this. Operators see the
-link in the incident data. It is documented here so it is not a surprise.
+Trade-off: if the same person is still in the zone after an outage, they can produce a
+second alert. Duplicate alerts are accepted in exchange for never missing one.
+
+Existing rows with `routing_status = 'continuation'` (written earlier) are left as they
+are and are never alerted again.
 
 ## 6. Commands
 
