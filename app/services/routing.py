@@ -283,16 +283,22 @@ def resolve_contractor(session: Session, camera: Camera, zone: Zone) -> RouteDec
     return RouteDecision(None, DETAIL_NO_ROUTE)
 
 
-def _hold_reason(source: str, contractor: Contractor) -> str | None:
+def hold_reason_for(source: str, contractor: Contractor, cfg: Any = None) -> str | None:
+    """Why a job must not be sent yet, or None.  Read at routing and again at release."""
+    cfg = cfg or settings
     if contractor.status != "active":
         return HOLD_CONTRACTOR_DISABLED
-    if not settings.notifications_send_enabled:
+    if not cfg.notifications_send_enabled:
         return HOLD_SENDING_DISABLED
-    if source == SOURCE_LIVE_RTSP and not settings.notifications_rtsp_enabled:
+    if source == SOURCE_LIVE_RTSP and not cfg.notifications_rtsp_enabled:
         return HOLD_RTSP_DISABLED
     if not contractor.email:
         return HOLD_NO_RECIPIENT
     return None
+
+
+def _hold_reason(source: str, contractor: Contractor) -> str | None:
+    return hold_reason_for(source, contractor)
 
 
 def find_continuation(session: Session, incident: Incident) -> Incident | None:
