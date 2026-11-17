@@ -36,7 +36,7 @@ from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FutureTimeout
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
-from typing import Any, Callable
+from typing import Any, Callable, Sequence
 
 from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.orm import Session
@@ -467,18 +467,45 @@ def delivery_status(session: Session, now: datetime) -> dict[str, Any]:
     }
 
 
-def run_forever(worker: DeliveryWorker, stop: Any, cfg: Settings | None = None) -> None:
-    """Heartbeat, then drain, then sleep.  ``stop`` is a threading.Event."""
+def run_forever(
+    worker: DeliveryWorker,
+    stop: Any,
+    cfg: Settings | None = None,
+    *,
+    extra_steps: Sequence[Callable[[], bool]] = (),
+    ticks: Sequence[Callable[[], None]] = (),
+) -> None:
+    """Heartbeat, tick schedulers, drain, then sleep.  ``stop`` is a threading.Event.
+
+    ``extra_steps`` are other delivery workers (for example, report emails).  Each returns
+    True if it sent something.  ``ticks`` run once per loop (for example, report catch-up).
+    A failing tick is logged and the loop continues, so capture is never stopped by it.
+    """
     cfg = cfg or settings
     pid = os.getpid()
     logger.info("delivery_worker_started", extra={"host": socket.gethostname(), "pid": pid})
     while not stop.is_set():
         heartbeat(WORKER_NAME, pid, worker._now())
-        if not worker.run_once():
+        for tick in ticks:
+            try:
+                tick()
+            except Exception:
+                logger.exception("worker_tick_failed")
+        progressed = worker.run_once()
+        for step in extra_steps:
+            progressed = step() or progressed
+        if not progressed:
             stop.wait(cfg.notification_poll_seconds)
     heartbeat(WORKER_NAME, pid, worker._now())
     worker.close()
     logger.info("delivery_worker_stopped", extra={"pid": pid})
+
+
+def _report_tick(scheduler: Any) -> Callable[[], None]:
+    def tick() -> None:
+        scheduler.tick()
+
+    return tick
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -496,8 +523,12 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     if args.cmd == "status":
+        from app.reports.delivery import report_delivery_status
+
         with get_session() as session:
-            print(json.dumps(delivery_status(session, datetime.now(timezone.utc)), indent=2))
+            status = delivery_status(session, datetime.now(timezone.utc))
+            status["reports"] = report_delivery_status(session)
+            print(json.dumps(status, indent=2))
         return 0
     if args.cmd == "retry":
         with get_session() as session:
@@ -508,8 +539,25 @@ def main(argv: list[str] | None = None) -> int:
     stop = threading.Event()
     for sig in (signal.SIGTERM, signal.SIGINT):
         signal.signal(sig, lambda *_: stop.set())
-    worker = DeliveryWorker(build_provider(settings))
-    run_forever(worker, stop)
+    from pathlib import Path
+
+    from app.reports.delivery import ReportDeliveryWorker
+    from app.reports.service import ReportScheduler
+
+    provider = build_provider(settings)
+    worker = DeliveryWorker(provider)
+    root = Path(settings.report_dir)
+    reports = ReportDeliveryWorker(provider, root)
+    scheduler = ReportScheduler(settings, root)
+    try:
+        run_forever(
+            worker,
+            stop,
+            extra_steps=[reports.run_once],
+            ticks=[_report_tick(scheduler)],
+        )
+    finally:
+        reports.close()
     return 0
 
 
